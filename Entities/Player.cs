@@ -1,10 +1,10 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
-using YourProjectName.Core;
-using YourProjectName.Systems;
+using FizzAndFelony.Core;
+using FizzAndFelony.Systems;
 
-namespace YourProjectName.Entities;
+namespace FizzAndFelony.Entities;
 
 public class Player
 {

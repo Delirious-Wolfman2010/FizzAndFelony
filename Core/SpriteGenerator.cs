@@ -2,7 +2,7 @@ using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
-namespace YourProjectName.Core;
+namespace FizzAndFelony.Core;
 
 public static class SpriteGenerator
 {

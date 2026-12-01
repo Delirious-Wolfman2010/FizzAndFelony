@@ -1,10 +1,10 @@
 ﻿using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using YourProjectName.Core;
-using YourProjectName.Integration;
-using YourProjectName.Scenes;
+using FizzAndFelony.Core;
+using FizzAndFelony.Integration;
+using FizzAndFelony.Scenes;
 
-namespace YourProjectName;
+namespace FizzAndFelony;
 
 public class Game1 : Game
 {

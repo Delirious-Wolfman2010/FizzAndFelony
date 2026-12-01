@@ -1,6 +1,6 @@
 using Microsoft.Xna.Framework;
 
-namespace YourProjectName.Systems;
+namespace FizzAndFelony.Systems;
 
 public enum DrinkEffect
 {

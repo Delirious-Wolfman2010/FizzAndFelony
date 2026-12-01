@@ -1,7 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 
-namespace YourProjectName.Core;
+namespace FizzAndFelony.Core;
 
 public static class InputManager
 {

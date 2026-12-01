@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 
-namespace YourProjectName.Systems;
+namespace FizzAndFelony.Systems;
 
 public record BuildingBlock(Vector3 Center, Vector3 Size, Color Tint, bool IsWarehouse = false);
 public record BuildingDoor(Vector3 Position, float RotationY, bool IsWarehouseDoor = false);

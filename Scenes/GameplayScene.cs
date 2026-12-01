@@ -4,12 +4,12 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
-using YourProjectName.Core;
-using YourProjectName.Entities;
-using YourProjectName.Systems;
-using YourProjectName.UI;
+using FizzAndFelony.Core;
+using FizzAndFelony.Entities;
+using FizzAndFelony.Systems;
+using FizzAndFelony.UI;
 
-namespace YourProjectName.Scenes;
+namespace FizzAndFelony.Scenes;
 
 public class GameplayScene : IScene
 {

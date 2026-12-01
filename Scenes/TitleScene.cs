@@ -2,9 +2,9 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
-using YourProjectName.Core;
+using FizzAndFelony.Core;
 
-namespace YourProjectName.Scenes;
+namespace FizzAndFelony.Scenes;
 
 public class TitleScene : IScene
 {

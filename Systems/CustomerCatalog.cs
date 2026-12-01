@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 
-namespace YourProjectName.Systems;
+namespace FizzAndFelony.Systems;
 
 public record ResidentProfile(
     string Id,

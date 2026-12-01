@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 
-namespace YourProjectName.Core;
+namespace FizzAndFelony.Core;
 
 public class SaveData
 {
@@ -14,7 +14,7 @@ public static class SaveManager
 {
     private static readonly string SaveDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "YourProjectName"
+        "FizzAndFelony"
     );
 
     private static readonly string SaveFilePath = Path.Combine(SaveDirectory, "savegame.json");

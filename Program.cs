@@ -1,2 +1,2 @@
-﻿using var game = new YourProjectName.Game1();
+﻿using var game = new FizzAndFelony.Game1();
 game.Run();

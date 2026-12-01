@@ -1,9 +1,9 @@
 using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
-using YourProjectName.Systems;
+using FizzAndFelony.Systems;
 
-namespace YourProjectName.Core;
+namespace FizzAndFelony.Core;
 
 public class Camera3D
 {

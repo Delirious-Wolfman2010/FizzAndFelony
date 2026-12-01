@@ -1,4 +1,4 @@
-namespace YourProjectName.Integration;
+namespace FizzAndFelony.Integration;
 
 public static class SteamManager
 {
