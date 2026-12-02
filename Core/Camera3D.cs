@@ -14,20 +14,23 @@ public class Camera3D
 
     public float Yaw { get; private set; } = 0f;
     public float Pitch { get; private set; } = DefaultPitch;
+    public bool IsFirstPerson { get; private set; } = false;
 
     private const float BaseDistance = 8.8f;
+    private const float EyeHeight = 1.52f;
     private const float YawSpeed = 2.2f;
     private const float PitchSpeed = 1.6f;
     private const float PitchReturnSpeed = 5.0f;
 
-    // Mouse sensitivity and idle reset delay
-    private const float MouseSensitivityX = 0.0045f;
-    private const float MouseSensitivityY = 0.0045f;
+    private const float BaseMouseSensitivityX = 0.0045f;
+    private const float BaseMouseSensitivityY = 0.0045f;
     private const float MousePitchResetDelay = 5.0f;
 
     private static readonly float DefaultPitch = MathHelper.ToRadians(15f);
-    private static readonly float MinPitch = MathHelper.ToRadians(5f);
-    private static readonly float MaxPitch = MathHelper.ToRadians(80f);
+    private static readonly float MinPitchThirdPerson = MathHelper.ToRadians(5f);
+    private static readonly float MaxPitchThirdPerson = MathHelper.ToRadians(80f);
+    private static readonly float MinPitchFirstPerson = MathHelper.ToRadians(-75f);
+    private static readonly float MaxPitchFirstPerson = MathHelper.ToRadians(82f);
 
     private float _currentDistance = BaseDistance;
     private float _mousePitchIdleTimer = MousePitchResetDelay;
@@ -38,12 +41,19 @@ public class Camera3D
     public Camera3D(float aspectRatio)
     {
         Projection = Matrix.CreatePerspectiveFieldOfView(
-            MathHelper.ToRadians(45f),
+            MathHelper.ToRadians(55f),
             aspectRatio,
-            0.1f,
-            120f
+            0.08f,
+            180f
         );
         Update(Vector3.Zero, 1f, insideWarehouse: true, lockInput: true);
+    }
+
+    public void ToggleFirstPerson()
+    {
+        IsFirstPerson = !IsFirstPerson;
+        Pitch = IsFirstPerson ? 0f : DefaultPitch;
+        _mousePitchIdleTimer = MousePitchResetDelay;
     }
 
     public void Update(Vector3 targetPosition, float dt, bool insideWarehouse, bool lockInput = false)
@@ -52,55 +62,72 @@ public class Camera3D
 
         if (!lockInput)
         {
-            // --- Arrow Key Input ---
-            if (InputManager.IsKeyDown(Keys.Left)) Yaw += YawSpeed * dt;
-            if (InputManager.IsKeyDown(Keys.Right)) Yaw -= YawSpeed * dt;
+            if (InputManager.IsKeyPressed(Keys.V))
+                ToggleFirstPerson();
 
-            if (InputManager.IsKeyDown(Keys.Up))
+            if (KeybindManager.IsActionDown(GameAction.CameraLeft)) Yaw += YawSpeed * dt;
+            if (KeybindManager.IsActionDown(GameAction.CameraRight)) Yaw -= YawSpeed * dt;
+
+            if (KeybindManager.IsActionDown(GameAction.CameraUp))
             {
                 Pitch += PitchSpeed * dt;
                 keyTilting = true;
-                _mousePitchIdleTimer = MousePitchResetDelay; // Return immediately once key is released
+                _mousePitchIdleTimer = MousePitchResetDelay;
             }
-            if (InputManager.IsKeyDown(Keys.Down))
+            if (KeybindManager.IsActionDown(GameAction.CameraDown))
             {
                 Pitch -= PitchSpeed * dt;
                 keyTilting = true;
                 _mousePitchIdleTimer = MousePitchResetDelay;
             }
 
-            // --- Mouse Movement Input ---
             if (InputManager.IsCursorLocked)
             {
                 int mouseDeltaX = InputManager.MouseDeltaX;
                 int mouseDeltaY = InputManager.MouseDeltaY;
 
+                float sensX = BaseMouseSensitivityX * SettingsManager.MouseSensitivity;
+                float sensY = BaseMouseSensitivityY * SettingsManager.MouseSensitivity;
+
                 if (mouseDeltaX != 0)
-                {
-                    Yaw -= mouseDeltaX * MouseSensitivityX;
-                }
+                    Yaw -= mouseDeltaX * sensX;
 
                 if (mouseDeltaY != 0)
                 {
-                    // Moving mouse up (negative deltaY) increases Pitch to look higher
-                    Pitch -= mouseDeltaY * MouseSensitivityY;
-                    _mousePitchIdleTimer = 0f; // Reset the 5-second idle timer
+                    // In First-Person, moving mouse up looks up (+Pitch); in Third-Person, moving mouse down tilts camera up
+                    Pitch += IsFirstPerson ? (-mouseDeltaY * sensY) : (-mouseDeltaY * sensY);
+                    _mousePitchIdleTimer = 0f;
                 }
             }
 
-            Pitch = MathHelper.Clamp(Pitch, MinPitch, MaxPitch);
+            float minP = IsFirstPerson ? MinPitchFirstPerson : MinPitchThirdPerson;
+            float maxP = IsFirstPerson ? MaxPitchFirstPerson : MaxPitchThirdPerson;
+            Pitch = MathHelper.Clamp(Pitch, minP, maxP);
         }
 
-        // Count up idle time when mouseY isn't moving
-        if (_mousePitchIdleTimer < MousePitchResetDelay)
+        if (!IsFirstPerson)
         {
-            _mousePitchIdleTimer += dt;
+            if (_mousePitchIdleTimer < MousePitchResetDelay)
+                _mousePitchIdleTimer += dt;
+
+            if (!keyTilting && _mousePitchIdleTimer >= MousePitchResetDelay)
+                Pitch = MathHelper.Lerp(Pitch, DefaultPitch, MathHelper.Clamp(PitchReturnSpeed * dt, 0f, 1f));
         }
 
-        // Spring back to DefaultPitch if not holding Up/Down keys AND mouseY has been idle for 5 seconds
-        if (!keyTilting && _mousePitchIdleTimer >= MousePitchResetDelay)
+        if (IsFirstPerson)
         {
-            Pitch = MathHelper.Lerp(Pitch, DefaultPitch, MathHelper.Clamp(PitchReturnSpeed * dt, 0f, 1f));
+            Vector3 eyePos = targetPosition + new Vector3(0f, EyeHeight, 0f);
+            float cosP = MathF.Cos(Pitch);
+            Vector3 lookDir = new(
+                -MathF.Sin(Yaw) * cosP,
+                MathF.Sin(Pitch),
+                -MathF.Cos(Yaw) * cosP
+            );
+
+            Position = eyePos;
+            Target = eyePos + lookDir * 10f;
+            View = Matrix.CreateLookAt(Position, Target, Vector3.Up);
+            return;
         }
 
         Vector3 pivot = targetPosition + new Vector3(0f, 0.85f, 0f);
@@ -114,7 +141,6 @@ public class Camera3D
 
         float allowedDist = TownMap.GetCameraMaxDistance(pivot, rayDir, BaseDistance, insideWarehouse);
 
-        // Snap inward fast when blocked by a wall, ease outward smoothly when clear
         float zoomSpeed = allowedDist < _currentDistance ? 18f : 7f;
         _currentDistance = MathHelper.Lerp(_currentDistance, allowedDist, MathHelper.Clamp(zoomSpeed * dt, 0f, 1f));
 

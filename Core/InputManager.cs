@@ -78,6 +78,16 @@ public static class InputManager
     public static bool IsButtonPressed(Buttons button) =>
         _currentPadState.IsButtonDown(button) && _previousPadState.IsButtonUp(button);
 
+    public static Keys GetNewlyPressedKey()
+    {
+        foreach (Keys key in _currentKeyState.GetPressedKeys())
+        {
+            if (_previousKeyState.IsKeyUp(key))
+                return key;
+        }
+        return Keys.None;
+    }
+
     public static bool IsLeftMousePressed() =>
         _currentMouseState.LeftButton == ButtonState.Pressed &&
         _previousMouseState.LeftButton == ButtonState.Released;
@@ -85,17 +95,14 @@ public static class InputManager
     public static bool IsRightMouseDown() =>
         _currentMouseState.RightButton == ButtonState.Pressed;
 
-    // Raw window coordinates
     public static Point MousePosition => _currentMouseState.Position;
     public static int MouseX => _currentMouseState.X;
     public static int MouseY => _currentMouseState.Y;
 
-    // 1280x800 virtual screen coordinates (use this for PhoneUI and TitleScene buttons)
     public static Point VirtualMousePosition => ScreenManager.ScreenToVirtual(_currentMouseState.Position);
     public static int VirtualMouseX => VirtualMousePosition.X;
     public static int VirtualMouseY => VirtualMousePosition.Y;
 
-    // Frame-by-frame mouse movement delta
     public static int MouseDeltaX { get; private set; }
     public static int MouseDeltaY { get; private set; }
     public static Vector2 MouseDelta => new Vector2(MouseDeltaX, MouseDeltaY);

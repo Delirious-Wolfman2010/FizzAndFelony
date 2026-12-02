@@ -1,5 +1,5 @@
+using System;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using FizzAndFelony.Core;
 using FizzAndFelony.Systems;
@@ -11,11 +11,14 @@ public class Player
     public Vector3 Position;
     public float WalkSpeed { get; set; } = 5.5f;
     public float SprintSpeed { get; set; } = 9.0f;
-    public Vector2 Size { get; } = new(1.0f, 1.5f);
+    public float FacingYaw { get; private set; } = 0f;
 
-    private float _animTimer;
-    private int _currentFrame;
-    private bool _facingLeft;
+    public float VerticalVelocity { get; private set; }
+    public bool IsGrounded => Position.Y <= 0.001f;
+
+    private const float JumpSpeed = 7.4f;
+    private const float Gravity = 20.5f;
+    private float _walkCycle;
 
     public Player(Vector3 startPos)
     {
@@ -33,25 +36,37 @@ public class Player
             Vector3 forward = camera.ForwardXZ;
             Vector3 right = camera.RightXZ;
 
-            if (InputManager.IsKeyDown(Keys.W)) move += forward;
-            if (InputManager.IsKeyDown(Keys.S)) move -= forward;
-            if (InputManager.IsKeyDown(Keys.D))
-            {
-                move += right;
-                _facingLeft = false;
-            }
-            if (InputManager.IsKeyDown(Keys.A))
-            {
-                move -= right;
-                _facingLeft = true;
-            }
+            if (KeybindManager.IsActionDown(GameAction.MoveForward)) move += forward;
+            if (KeybindManager.IsActionDown(GameAction.MoveBackward)) move -= forward;
+            if (KeybindManager.IsActionDown(GameAction.MoveRight)) move += right;
+            if (KeybindManager.IsActionDown(GameAction.MoveLeft)) move -= right;
 
-            isSprinting = InputManager.IsKeyDown(Keys.LeftShift) || InputManager.IsKeyDown(Keys.RightShift);
+            isSprinting = KeybindManager.IsActionDown(GameAction.Sprint) || InputManager.IsKeyDown(Keys.RightShift);
+
+            if (InputManager.IsKeyPressed(Keys.Space) && IsGrounded)
+            {
+                VerticalVelocity = JumpSpeed;
+            }
+        }
+
+        if (!IsGrounded || VerticalVelocity > 0f)
+        {
+            VerticalVelocity -= Gravity * dt;
+            Position.Y += VerticalVelocity * dt;
+            if (Position.Y <= 0f)
+            {
+                Position.Y = 0f;
+                VerticalVelocity = 0f;
+            }
         }
 
         if (move != Vector3.Zero)
         {
             move.Normalize();
+
+            float targetYaw = MathF.Atan2(-move.X, -move.Z);
+            FacingYaw = LerpAngle(FacingYaw, targetYaw, MathHelper.Clamp(14f * dt, 0f, 1f));
+
             float currentSpeed = isSprinting ? SprintSpeed : WalkSpeed;
             Vector3 velocity = move * currentSpeed * dt;
 
@@ -63,24 +78,48 @@ public class Player
             if (!TownMap.CollidesWithWall(nextZ, 0.45f, insideWarehouse))
                 Position.Z = nextZ.Z;
 
-            float frameDuration = isSprinting ? 0.08f : 0.13f;
-            _animTimer += dt;
-            if (_animTimer >= frameDuration)
+            if (IsGrounded)
             {
-                _animTimer = 0f;
-                _currentFrame = (_currentFrame + 1) % 4;
+                float cycleSpeed = isSprinting ? 16f : 11f;
+                _walkCycle += dt * cycleSpeed;
             }
         }
-        else
+        else if (IsGrounded)
         {
-            _currentFrame = 0;
-            _animTimer = 0f;
+            _walkCycle = MathHelper.Lerp(_walkCycle, 0f, MathHelper.Clamp(10f * dt, 0f, 1f));
         }
     }
 
-    public void Draw(Renderer3D renderer, Texture2D spriteSheet, Camera3D camera)
+    private static float LerpAngle(float from, float to, float t)
     {
-        Rectangle frameRect = new(_currentFrame * 64, 0, 64, 96);
-        renderer.DrawBillboard(spriteSheet, Position, Size, Color.White, camera, frameRect, _facingLeft);
+        float diff = MathHelper.WrapAngle(to - from);
+        return from + diff * t;
+    }
+
+    public void Draw(Renderer3D renderer, CustomSoda equippedCan, Camera3D camera)
+    {
+        if (camera.IsFirstPerson)
+        {
+            if (equippedCan != null)
+                renderer.DrawFirstPersonCan3D(camera, equippedCan.CanColor, _walkCycle);
+            return;
+        }
+
+        renderer.DrawCharacter3D(
+            Position,
+            FacingYaw,
+            _walkCycle,
+            coatColor: new Color(45, 75, 135),
+            hairColor: new Color(45, 32, 22),
+            isFed: false,
+            wearHat: true
+        );
+
+        if (equippedCan != null)
+        {
+            Vector3 handLocal = new(0.36f, 0.90f, -0.24f);
+            Vector3 handWorld = Position + Vector3.Transform(handLocal, Matrix.CreateRotationY(FacingYaw));
+            renderer.DrawCan3D(handWorld, FacingYaw, equippedCan.CanColor, scale: 1.05f);
+        }
     }
 }

@@ -1,6 +1,5 @@
 using System;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using FizzAndFelony.Core;
 using FizzAndFelony.Systems;
 
@@ -11,22 +10,22 @@ public class TownNpc
     public Vector3 Position;
     public bool IsFed { get; }
     public ResidentProfile Profile { get; }
-    public Texture2D Sheet { get; }
     public DrinkEffect ActiveEffect { get; private set; } = DrinkEffect.None;
 
     private Vector3 _moveDir;
+    private float _facingYaw;
     private float _changeDirTimer;
     private float _effectTimer;
-    private float _animTimer;
-    private int _currentFrame;
+    private float _walkCycle;
+    private float _visualScale = 1f;
 
-    public TownNpc(Vector3 startPos, bool isFed, Texture2D sheet, Random rng, ResidentProfile profile = null)
+    public TownNpc(Vector3 startPos, bool isFed, Random rng, ResidentProfile profile = null)
     {
         Position = startPos;
         IsFed = isFed;
-        Sheet = sheet;
         Profile = profile;
         PickNewDirection(rng);
+        _facingYaw = MathF.Atan2(-_moveDir.X, -_moveDir.Z);
     }
 
     private void PickNewDirection(Random rng)
@@ -39,7 +38,7 @@ public class TownNpc
     public void DrinkSoda(CustomSoda soda)
     {
         ActiveEffect = soda.SideEffect;
-        _effectTimer = 8f;
+        _effectTimer = 10f;
     }
 
     public void Update(GameTime gameTime, Vector3 playerPos, bool canSeePlayer, Random rng, out bool bustedPlayer)
@@ -58,9 +57,8 @@ public class TownNpc
         }
 
         float speed = IsFed ? 2.6f : 1.75f;
-
-        if (ActiveEffect == DrinkEffect.SuperSpeed)
-            speed = 8.5f;
+        if (ActiveEffect == DrinkEffect.SuperSpeed) speed = 8.5f;
+        else if (ActiveEffect == DrinkEffect.TinyShrink) speed = 3.6f;
 
         if (IsFed && canSeePlayer && Vector3.Distance(Position, playerPos) < 11f)
         {
@@ -93,21 +91,24 @@ public class TownNpc
         else
             _moveDir.Z = -_moveDir.Z;
 
-        if (ActiveEffect == DrinkEffect.Levitate)
-        {
-            Position.Y = MathHelper.Lerp(Position.Y, 2.3f + MathF.Sin((float)gameTime.TotalGameTime.TotalSeconds * 5f + Position.X) * 0.25f, 4f * dt);
-        }
-        else
-        {
-            Position.Y = MathHelper.Lerp(Position.Y, 0f, 6f * dt);
-        }
+        float targetYaw = MathF.Atan2(-_moveDir.X, -_moveDir.Z);
+        float diff = MathHelper.WrapAngle(targetYaw - _facingYaw);
+        _facingYaw += diff * MathHelper.Clamp(10f * dt, 0f, 1f);
 
-        _animTimer += dt * (speed / 2.2f);
-        if (_animTimer >= 0.16f)
+        if (ActiveEffect == DrinkEffect.Levitate)
+            Position.Y = MathHelper.Lerp(Position.Y, 2.3f + MathF.Sin((float)gameTime.TotalGameTime.TotalSeconds * 5f + Position.X) * 0.25f, 4f * dt);
+        else
+            Position.Y = MathHelper.Lerp(Position.Y, 0f, 6f * dt);
+
+        float targetScale = ActiveEffect switch
         {
-            _animTimer = 0f;
-            _currentFrame = (_currentFrame + 1) % 4;
-        }
+            DrinkEffect.MegaSize => 1.65f,
+            DrinkEffect.TinyShrink => 0.52f,
+            _ => 1.0f
+        };
+        _visualScale = MathHelper.Lerp(_visualScale, targetScale, 5f * dt);
+
+        _walkCycle += dt * speed * 4.5f;
     }
 
     public void Draw(Renderer3D renderer, Camera3D camera, GameTime gameTime)
@@ -115,29 +116,42 @@ public class TownNpc
         if (Vector3.DistanceSquared(Position, camera.Position) > 1600f)
             return;
 
-        Color statusTint = Color.White;
+        Color? statusTint = null;
+        float t = (float)gameTime.TotalGameTime.TotalSeconds;
 
         if (!IsFed)
         {
             if (ActiveEffect == DrinkEffect.RadioactiveGlow)
             {
-                float pulse = (MathF.Sin((float)gameTime.TotalGameTime.TotalSeconds * 12f) + 1f) * 0.5f;
+                float pulse = (MathF.Sin(t * 12f) + 1f) * 0.5f;
                 statusTint = Color.Lerp(Color.LimeGreen, Color.White, pulse);
             }
             else if (ActiveEffect == DrinkEffect.SuperSpeed)
-            {
                 statusTint = Color.OrangeRed;
-            }
             else if (ActiveEffect == DrinkEffect.Levitate)
-            {
                 statusTint = Color.Cyan;
+            else if (ActiveEffect == DrinkEffect.DiscoRainbow)
+            {
+                byte r = (byte)((MathF.Sin(t * 9f) + 1f) * 127f);
+                byte g = (byte)((MathF.Sin(t * 9f + 2.09f) + 1f) * 127f);
+                byte b = (byte)((MathF.Sin(t * 9f + 4.18f) + 1f) * 127f);
+                statusTint = new Color(r, g, b);
             }
         }
 
-        float screenRightDot = Vector3.Dot(_moveDir, camera.RightXZ);
-        bool flipLeft = screenRightDot < 0f;
+        Color coat = Profile?.CoatColor ?? new Color(26, 30, 38);
+        Color hair = Profile?.HairColor ?? new Color(20, 20, 24);
 
-        Rectangle frameRect = new(_currentFrame * 64, 0, 64, 96);
-        renderer.DrawBillboard(Sheet, Position, new Vector2(1.0f, 1.5f), statusTint, camera, frameRect, flipLeft);
+        renderer.DrawCharacter3D(
+            Position,
+            _facingYaw,
+            _walkCycle,
+            coat,
+            hair,
+            IsFed,
+            wearHat: false,
+            tintOverride: statusTint,
+            scale: _visualScale
+        );
     }
 }

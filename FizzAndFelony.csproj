@@ -5,6 +5,10 @@
     <RollForward>Major</RollForward>
     <PublishReadyToRun>false</PublishReadyToRun>
     <TieredCompilation>false</TieredCompilation>
+    <RuntimeIdentifiers>osx-arm64;osx-x64;win-x64;linux-x64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('OSX')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">osx-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('OSX')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'X64'">osx-x64</RuntimeIdentifier>
+    <DefineConstants Condition="Exists('Libs\Steamworks\Facepunch.Steamworks.Posix.dll') Or Exists('Libs\Steamworks\Facepunch.Steamworks.Win64.dll')">$(DefineConstants);USE_STEAMWORKS</DefineConstants>
   </PropertyGroup>
   <PropertyGroup>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -27,8 +31,33 @@
     <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
     <PackageReference Include="MonoGame.Content.Builder.Task" Version="3.8.6.1" />
   </ItemGroup>
+  <ItemGroup Condition="!$([MSBuild]::IsOSPlatform('Windows')) And Exists('Libs\Steamworks\Facepunch.Steamworks.Posix.dll')">
+    <Reference Include="Facepunch.Steamworks.Posix">
+      <HintPath>Libs\Steamworks\Facepunch.Steamworks.Posix.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows')) And Exists('Libs\Steamworks\Facepunch.Steamworks.Win64.dll')">
+    <Reference Include="Facepunch.Steamworks.Win64">
+      <HintPath>Libs\Steamworks\Facepunch.Steamworks.Win64.dll</HintPath>
+    </Reference>
+  </ItemGroup>
   <ItemGroup>
+    <None Update="Libs\Steamworks\libsteam_api.dylib" Condition="$([MSBuild]::IsOSPlatform('OSX')) And Exists('Libs\Steamworks\libsteam_api.dylib')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>libsteam_api.dylib</Link>
+    </None>
+    <None Update="Libs\Steamworks\libsteam_api.so" Condition="$([MSBuild]::IsOSPlatform('Linux')) And Exists('Libs\Steamworks\libsteam_api.so')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>libsteam_api.so</Link>
+    </None>
+    <None Update="Libs\Steamworks\steam_api64.dll" Condition="$([MSBuild]::IsOSPlatform('Windows')) And Exists('Libs\Steamworks\steam_api64.dll')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>steam_api64.dll</Link>
+    </None>
     <None Update="Content\Fonts\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="steam_appid.txt" Condition="'$(Configuration)' == 'Debug' And Exists('steam_appid.txt')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

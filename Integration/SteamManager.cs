@@ -1,24 +1,135 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+#if USE_STEAMWORKS
+using Steamworks;
+using Steamworks.Data;
+#endif
+
 namespace FizzAndFelony.Integration;
 
 public static class SteamManager
 {
-    public static bool Initialized { get; private set; } = false;
+    public const uint AppId = 480;
+
+    public static bool Initialized { get; private set; }
+    public static string PlayerName { get; private set; } = "Local Player";
+    private static readonly HashSet<string> _localUnlocked = new();
 
     public static void Initialize()
     {
-        // Later: Initialize SteamAPI.Init() here
+#if USE_STEAMWORKS
+        try
+        {
+            SteamClient.Init(AppId, asyncCallbacks: false);
+            Initialized = SteamClient.IsValid;
+
+            if (Initialized)
+            {
+                PlayerName = SteamClient.Name;
+                Console.WriteLine($"[SteamManager] Initialized for {PlayerName} (AppID {AppId}).");
+            }
+        }
+        catch (Exception ex)
+        {
+            Initialized = false;
+            Console.WriteLine($"[SteamManager] Steam client not running ({ex.Message}); running in offline mode.");
+        }
+#else
         Initialized = false;
+        Console.WriteLine("[SteamManager] Running in local dev mode (add Facepunch DLLs to Libs/Steamworks to enable Steam).");
+#endif
     }
 
     public static void Update()
     {
+#if USE_STEAMWORKS
         if (!Initialized) return;
-        // Later: SteamAPI.RunCallbacks()
+        SteamClient.RunCallbacks();
+#endif
     }
 
     public static void Shutdown()
     {
+#if USE_STEAMWORKS
         if (!Initialized) return;
-        // Later: SteamAPI.Shutdown()
+        SteamClient.Shutdown();
+        Initialized = false;
+#endif
+    }
+
+    public static void UnlockAchievement(string achievementId)
+    {
+        if (string.IsNullOrWhiteSpace(achievementId)) return;
+
+        if (_localUnlocked.Add(achievementId))
+        {
+            Console.WriteLine($"[SteamManager] Achievement Triggered: {achievementId}");
+        }
+
+#if USE_STEAMWORKS
+        if (!Initialized) return;
+
+        var ach = new Achievement(achievementId);
+        if (!ach.State)
+        {
+            ach.Trigger();
+        }
+#endif
+    }
+
+    public static bool IsAchievementUnlocked(string achievementId)
+    {
+        if (string.IsNullOrWhiteSpace(achievementId)) return false;
+
+#if USE_STEAMWORKS
+        if (Initialized)
+            return new Achievement(achievementId).State;
+#endif
+        return _localUnlocked.Contains(achievementId);
+    }
+
+    public static void ResetAllAchievements()
+    {
+        _localUnlocked.Clear();
+#if USE_STEAMWORKS
+        if (!Initialized) return;
+        SteamUserStats.ResetAll(includeAchievements: true);
+        SteamUserStats.StoreStats();
+#endif
+    }
+
+    public static bool WriteCloudFile(string fileName, string content)
+    {
+#if USE_STEAMWORKS
+        if (!Initialized || !SteamRemoteStorage.IsCloudEnabled)
+            return false;
+
+        byte[] data = Encoding.UTF8.GetBytes(content);
+        return SteamRemoteStorage.FileWrite(fileName, data);
+#else
+        return false;
+#endif
+    }
+
+    public static bool TryReadCloudFile(string fileName, out string content)
+    {
+        content = null;
+#if USE_STEAMWORKS
+        if (!Initialized || !SteamRemoteStorage.IsCloudEnabled)
+            return false;
+
+        if (!SteamRemoteStorage.FileExists(fileName))
+            return false;
+
+        byte[] buffer = SteamRemoteStorage.FileRead(fileName);
+        if (buffer == null || buffer.Length == 0)
+            return false;
+
+        content = Encoding.UTF8.GetString(buffer);
+        return true;
+#else
+        return false;
+#endif
     }
 }

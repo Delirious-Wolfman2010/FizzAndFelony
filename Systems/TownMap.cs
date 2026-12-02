@@ -56,7 +56,25 @@ public static class TownMap
         if (insideWarehouse)
         {
             float limit = HalfWarehouseSize - radius;
-            return pos.X < -limit || pos.X > limit || pos.Z < -limit || pos.Z > limit;
+            if (pos.X < -limit || pos.X > limit || pos.Z < -limit || pos.Z > limit)
+                return true;
+
+            // Solid Cauldron collision (cylinder radius 0.64)
+            float dx = pos.X - CauldronPos.X;
+            float dz = pos.Z - CauldronPos.Z;
+            float minCauldronDist = 0.64f + radius;
+            if (dx * dx + dz * dz < minCauldronDist * minCauldronDist)
+                return true;
+
+            // Solid Crate collision (0.95 x 0.95 boxes)
+            float crateHalf = 0.48f + radius;
+            foreach (var crate in WarehouseCrates)
+            {
+                if (MathF.Abs(pos.X - crate.X) < crateHalf && MathF.Abs(pos.Z - crate.Z) < crateHalf)
+                    return true;
+            }
+
+            return false;
         }
 
         if (pos.X < -HalfTownSize + radius || pos.X > HalfTownSize - radius ||
