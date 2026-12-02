@@ -27,7 +27,7 @@ public static class InventorySystem
 
     public static void InitializeStartingStock()
     {
-        Cash = 60;
+        Cash = 100;
         Ingredients.Clear();
         BrewedCans.Clear();
         ActiveOrders.Clear();
@@ -36,9 +36,10 @@ public static class InventorySystem
         foreach (var item in RecipeMixer.Catalog)
             Ingredients[item.Id] = 0;
 
-        Ingredients["espresso"] = 2;
-        Ingredients["glowworm"] = 2;
-        Ingredients["helium"] = 1;
+        Ingredients["espresso"] = 0;
+        Ingredients["glowworm"] = 0;
+        Ingredients["helium"] = 0;
+        Ingredients["battery"] = 0;
 
         EnqueueNextOrder();
         EnqueueNextOrder();

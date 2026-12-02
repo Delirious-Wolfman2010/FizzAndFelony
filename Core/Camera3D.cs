@@ -20,11 +20,16 @@ public class Camera3D
     private const float PitchSpeed = 1.6f;
     private const float PitchReturnSpeed = 5.0f;
 
-    private static readonly float DefaultPitch = MathHelper.ToRadians(35f);
-    private static readonly float MinPitch = MathHelper.ToRadians(15f);
-    private static readonly float MaxPitch = MathHelper.ToRadians(65f);
+    // Mouse sensitivity (radians per pixel)
+    private const float MouseSensitivityX = 0.0045f;
+    private const float MouseSensitivityY = 0.0045f;
+
+    private static readonly float DefaultPitch = MathHelper.ToRadians(15f);
+    private static readonly float MinPitch = MathHelper.ToRadians(0f);
+    private static readonly float MaxPitch = MathHelper.ToRadians(80f);
 
     private float _currentDistance = BaseDistance;
+    private bool _usedMousePitch = false;
 
     public Vector3 ForwardXZ => new(-MathF.Sin(Yaw), 0f, -MathF.Cos(Yaw));
     public Vector3 RightXZ => new(MathF.Cos(Yaw), 0f, -MathF.Sin(Yaw));
@@ -42,28 +47,51 @@ public class Camera3D
 
     public void Update(Vector3 targetPosition, float dt, bool insideWarehouse, bool lockInput = false)
     {
-        bool tilting = false;
+        bool keyTilting = false;
 
         if (!lockInput)
         {
+            // --- Arrow Key Input ---
             if (InputManager.IsKeyDown(Keys.Left)) Yaw += YawSpeed * dt;
             if (InputManager.IsKeyDown(Keys.Right)) Yaw -= YawSpeed * dt;
 
             if (InputManager.IsKeyDown(Keys.Up))
             {
                 Pitch += PitchSpeed * dt;
-                tilting = true;
+                keyTilting = true;
+                _usedMousePitch = false;
             }
             if (InputManager.IsKeyDown(Keys.Down))
             {
                 Pitch -= PitchSpeed * dt;
-                tilting = true;
+                keyTilting = true;
+                _usedMousePitch = false;
+            }
+
+            // --- Mouse Movement Input ---
+            if (InputManager.IsCursorLocked)
+            {
+                int mouseDeltaX = InputManager.MouseDeltaX;
+                int mouseDeltaY = InputManager.MouseDeltaY;
+
+                if (mouseDeltaX != 0)
+                {
+                    Yaw -= mouseDeltaX * MouseSensitivityX;
+                }
+
+                if (mouseDeltaY != 0)
+                {
+                    // Moving mouse up (negative deltaY) increases Pitch to look higher
+                    Pitch -= mouseDeltaY * MouseSensitivityY;
+                    _usedMousePitch = true;
+                }
             }
 
             Pitch = MathHelper.Clamp(Pitch, MinPitch, MaxPitch);
         }
 
-        if (!tilting)
+        // Only spring back to DefaultPitch if the player was using arrow keys, not mouse look
+        if (!keyTilting && !_usedMousePitch)
         {
             Pitch = MathHelper.Lerp(Pitch, DefaultPitch, MathHelper.Clamp(PitchReturnSpeed * dt, 0f, 1f));
         }

@@ -8,7 +8,7 @@ namespace FizzAndFelony.Scenes;
 
 public class TitleScene : IScene
 {
-    private const string GameTitle = "YOUR PROJECT NAME";
+    private const string GameTitle = "FIZZ & FELONY";
     private const string StartPrompt = "PRESS ENTER OR START";
 
     public void LoadContent(ContentManager content)

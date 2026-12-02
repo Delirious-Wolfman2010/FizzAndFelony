@@ -19,7 +19,7 @@ public class Game1 : Game
         _graphics = new GraphicsDeviceManager(this)
         {
             PreferredBackBufferWidth = 1280,
-            PreferredBackBufferHeight = 720
+            PreferredBackBufferHeight = 800
         };
         Content.RootDirectory = "Content";
         IsMouseVisible = true;
@@ -30,7 +30,7 @@ public class Game1 : Game
     protected override void Initialize()
     {
         SteamManager.Initialize();
-        ScreenManager.Initialize(GraphicsDevice, virtualWidth: 1280, virtualHeight: 720);
+        ScreenManager.Initialize(GraphicsDevice, virtualWidth: 1280, virtualHeight: 800);
         base.Initialize();
     }
 
@@ -43,14 +43,25 @@ public class Game1 : Game
 
     public static void ChangeScene(IScene newScene)
     {
+        // Unlock cursor by default when switching scenes
+        SetCursorLocked(false);
+
         _currentScene = newScene;
         _currentScene.LoadContent(_instance.Content);
+    }
+
+    public static void SetCursorLocked(bool locked)
+    {
+        if (_instance != null)
+        {
+            InputManager.SetCursorLocked(_instance, locked);
+        }
     }
 
     protected override void Update(GameTime gameTime)
     {
         SteamManager.Update();
-        InputManager.Update();
+        InputManager.Update(this);
         _currentScene?.Update(gameTime);
         base.Update(gameTime);
     }

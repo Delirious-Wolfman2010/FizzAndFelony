@@ -13,6 +13,7 @@ public static class ScreenManager
     public static int VirtualWidth { get; private set; }
     public static int VirtualHeight { get; private set; }
     public static GraphicsDevice GraphicsDevice => _graphicsDevice;
+    public static Rectangle DestinationRect => _destinationRect;
 
     public static void Initialize(GraphicsDevice graphicsDevice, int virtualWidth, int virtualHeight)
     {
@@ -47,6 +48,23 @@ public static class ScreenManager
         int posY = (windowHeight - finalHeight) / 2;
 
         _destinationRect = new Rectangle(posX, posY, finalWidth, finalHeight);
+    }
+
+    public static Vector2 ScreenToVirtual(Vector2 screenPosition)
+    {
+        if (_destinationRect.Width == 0 || _destinationRect.Height == 0)
+            return Vector2.Zero;
+
+        float virtualX = (screenPosition.X - _destinationRect.X) * ((float)VirtualWidth / _destinationRect.Width);
+        float virtualY = (screenPosition.Y - _destinationRect.Y) * ((float)VirtualHeight / _destinationRect.Height);
+
+        return new Vector2(virtualX, virtualY);
+    }
+
+    public static Point ScreenToVirtual(Point screenPosition)
+    {
+        Vector2 virtualPos = ScreenToVirtual(new Vector2(screenPosition.X, screenPosition.Y));
+        return new Point((int)virtualPos.X, (int)virtualPos.Y);
     }
 
     public static void BeginDraw()

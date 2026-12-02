@@ -35,7 +35,7 @@ public class GameplayScene : IScene
     private int _ingredientIndex2 = 1;
     private float _fedAlertTimer = 0f;
     private GameTime _lastGameTime = new();
-    private string _statusMessage = "WAREHOUSE: [E] Brew/Door | [F] Phone | [Q] Sell Outside";
+    private string _statusMessage = "LOCATION: WAREHOUSE: [E] Interact | [F] Phone";
 
     public void LoadContent(ContentManager content)
     {
@@ -66,6 +66,9 @@ public class GameplayScene : IScene
         _player = new Player(new Vector3(0f, 0f, 1.5f));
 
         SpawnTownPopulation(gd, feds: 10);
+
+        // Lock cursor for 3D camera mouse look
+        Game1.SetCursorLocked(true);
     }
 
     private void SpawnTownPopulation(GraphicsDevice gd, int feds)
@@ -112,6 +115,9 @@ public class GameplayScene : IScene
 
         _phoneUI.Update();
 
+        // Unlock cursor when phone is open so player can click UI; lock it for 3D camera look otherwise
+        Game1.SetCursorLocked(!_phoneUI.IsOpen);
+
         if (!_phoneUI.IsOpen)
         {
             if (InputManager.IsKeyPressed(Keys.D1))
@@ -133,13 +139,13 @@ public class GameplayScene : IScene
                         if (InventorySystem.TryBrew(ing1, ing2, out var brewed))
                             _statusMessage = $"Brewed {brewed.Name} ({brewed.SideEffect})! Use Door [E] to exit.";
                         else
-                            _statusMessage = "Out of ingredients! Press [F] -> SHOP to order.";
+                            _statusMessage = "Out of ingredients! Order more on your phone!";
                     }
                     else if (Vector3.Distance(_player.Position, TownMap.WarehouseInsideExitPos) < 2.2f)
                     {
                         _insideWarehouse = false;
                         _player.Position = TownMap.WarehouseOutsideDoorPos + new Vector3(0f, 0f, 1.5f);
-                        _statusMessage = "TOWN STREETS: [Q] Give Product | [E] Enter Door | [F] Phone";
+                        _statusMessage = "LOCATION: TOWN: [Q] Sell | [E] Interact | [F] Phone";
                     }
                 }
                 else if (Vector3.Distance(_player.Position, TownMap.WarehouseOutsideDoorPos) < 2.4f)
@@ -147,7 +153,7 @@ public class GameplayScene : IScene
                     _insideWarehouse = true;
                     _fedAlertTimer = 0f;
                     _player.Position = TownMap.WarehouseInsideExitPos + new Vector3(0f, 0f, -1.5f);
-                    _statusMessage = "Entered Drink Warehouse! Feds lost your trail.";
+                    _statusMessage = "LOCATION: WAREHOUSE: [E] Interact | [F] Phone";
                 }
             }
 

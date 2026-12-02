@@ -63,8 +63,8 @@ public class PhoneUI
     {
         if (!IsOpen) return;
 
-        int phoneW = 430;
-        int phoneH = 480;
+        int phoneW = 300;
+        int phoneH = 600;
         int x = ScreenManager.VirtualWidth - phoneW - 24;
         int y = (ScreenManager.VirtualHeight - phoneH) / 2 + 16;
 
@@ -72,9 +72,9 @@ public class PhoneUI
         spriteBatch.Draw(pixel, new Rectangle(x, y, phoneW, phoneH), new Color(18, 28, 24));
 
         spriteBatch.Draw(pixel, new Rectangle(x, y, phoneW, 34), new Color(25, 45, 38));
-        FontManager.DrawText(spriteBatch, $"FIZZ-PHONE    ${InventorySystem.Cash}", new Vector2(x + 14, y + 10), 14, Color.LimeGreen);
+        FontManager.DrawText(spriteBatch, $"FizzPhone    ${InventorySystem.Cash}", new Vector2(x + 14, y + 10), 14, Color.LimeGreen);
 
-        string[] tabs = { "TEXTS", "SHOP", "STASH" };
+        string[] tabs = { "FizzMessage", "Shop", "Inventory" };
         for (int i = 0; i < tabs.Length; i++)
         {
             Color tabColor = i == _selectedTab ? Color.Gold : Color.Gray;
@@ -117,7 +117,7 @@ public class PhoneUI
         }
         else if (_selectedTab == 1)
         {
-            FontManager.DrawText(spriteBatch, "W/S: Select | ENTER: Buy", new Vector2(x + 14, bodyY), 11, Color.Gray);
+            FontManager.DrawText(spriteBatch, "W/S: Select | ENTER/SPACE: Buy", new Vector2(x + 14, bodyY), 11, Color.Gray);
             for (int i = 0; i < RecipeMixer.Catalog.Length; i++)
             {
                 var item = RecipeMixer.Catalog[i];
