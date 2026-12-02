@@ -20,16 +20,17 @@ public class Camera3D
     private const float PitchSpeed = 1.6f;
     private const float PitchReturnSpeed = 5.0f;
 
-    // Mouse sensitivity (radians per pixel)
+    // Mouse sensitivity and idle reset delay
     private const float MouseSensitivityX = 0.0045f;
     private const float MouseSensitivityY = 0.0045f;
+    private const float MousePitchResetDelay = 5.0f;
 
     private static readonly float DefaultPitch = MathHelper.ToRadians(15f);
-    private static readonly float MinPitch = MathHelper.ToRadians(0f);
+    private static readonly float MinPitch = MathHelper.ToRadians(5f);
     private static readonly float MaxPitch = MathHelper.ToRadians(80f);
 
     private float _currentDistance = BaseDistance;
-    private bool _usedMousePitch = false;
+    private float _mousePitchIdleTimer = MousePitchResetDelay;
 
     public Vector3 ForwardXZ => new(-MathF.Sin(Yaw), 0f, -MathF.Cos(Yaw));
     public Vector3 RightXZ => new(MathF.Cos(Yaw), 0f, -MathF.Sin(Yaw));
@@ -59,13 +60,13 @@ public class Camera3D
             {
                 Pitch += PitchSpeed * dt;
                 keyTilting = true;
-                _usedMousePitch = false;
+                _mousePitchIdleTimer = MousePitchResetDelay; // Return immediately once key is released
             }
             if (InputManager.IsKeyDown(Keys.Down))
             {
                 Pitch -= PitchSpeed * dt;
                 keyTilting = true;
-                _usedMousePitch = false;
+                _mousePitchIdleTimer = MousePitchResetDelay;
             }
 
             // --- Mouse Movement Input ---
@@ -83,15 +84,21 @@ public class Camera3D
                 {
                     // Moving mouse up (negative deltaY) increases Pitch to look higher
                     Pitch -= mouseDeltaY * MouseSensitivityY;
-                    _usedMousePitch = true;
+                    _mousePitchIdleTimer = 0f; // Reset the 5-second idle timer
                 }
             }
 
             Pitch = MathHelper.Clamp(Pitch, MinPitch, MaxPitch);
         }
 
-        // Only spring back to DefaultPitch if the player was using arrow keys, not mouse look
-        if (!keyTilting && !_usedMousePitch)
+        // Count up idle time when mouseY isn't moving
+        if (_mousePitchIdleTimer < MousePitchResetDelay)
+        {
+            _mousePitchIdleTimer += dt;
+        }
+
+        // Spring back to DefaultPitch if not holding Up/Down keys AND mouseY has been idle for 5 seconds
+        if (!keyTilting && _mousePitchIdleTimer >= MousePitchResetDelay)
         {
             Pitch = MathHelper.Lerp(Pitch, DefaultPitch, MathHelper.Clamp(PitchReturnSpeed * dt, 0f, 1f));
         }
