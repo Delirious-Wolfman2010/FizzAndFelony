@@ -39,6 +39,8 @@ public class Game1 : Game
         SteamManager.Initialize();
         ScreenManager.Initialize(GraphicsDevice, Window, virtualWidth: 1280, virtualHeight: 800);
         SettingsManager.LoadFromSave();
+        if (SteamManager.IsRunningOnSteamDeck)
+            SettingsManager.DisplayMode = DisplayModeOption.WindowedFullscreen;
         SettingsManager.ApplyGraphics(this, _graphics);
         base.Initialize();
     }

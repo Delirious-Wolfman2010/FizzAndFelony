@@ -41,11 +41,16 @@ public class GameplayScene : IScene
 
     private const float DayCycleLengthSeconds = 1440f;
 
-    private static string KeyLabel(GameAction action) => KeybindManager.GetKeyName(KeybindManager.GetKey(action));
+    private static string KeyLabel(GameAction action) => KeybindManager.GetControlLabel(action);
 
-    private string GetDefaultLocationStatus() => _insideWarehouse
-        ? $"LOCATION: WAREHOUSE: [SPACE] Jump | [V] POV | [{KeyLabel(GameAction.Interact)}] Interact | [{KeyLabel(GameAction.Phone)}] Phone"
-        : $"LOCATION: TOWN: [SPACE] Jump | [V] POV | [{KeyLabel(GameAction.Sell)}] Sell | [{KeyLabel(GameAction.Interact)}] Interact";
+    private string GetDefaultLocationStatus()
+    {
+        string jumpBtn = InputManager.IsGamepadActive ? "A" : "SPACE";
+        string povBtn = InputManager.IsGamepadActive ? "LB" : "V";
+        return _insideWarehouse
+            ? $"LOCATION: WAREHOUSE: [{jumpBtn}] Jump | [{povBtn}] POV | [{KeyLabel(GameAction.Interact)}] Interact | [{KeyLabel(GameAction.Phone)}] Phone"
+            : $"LOCATION: TOWN: [{jumpBtn}] Jump | [{povBtn}] POV | [{KeyLabel(GameAction.Sell)}] Sell | [{KeyLabel(GameAction.Interact)}] Interact";
+    }
 
     public void LoadContent(ContentManager content)
     {
@@ -189,8 +194,8 @@ public class GameplayScene : IScene
             }
         }
 
-        _player.Update(gameTime, _camera, lockMovement: false, _insideWarehouse);
-        _camera.Update(_player.Position, dt, _insideWarehouse, lockInput: false);
+        _player.Update(gameTime, _camera, lockMovement: _phoneUI.IsOpen, _insideWarehouse);
+        _camera.Update(_player.Position, dt, _insideWarehouse, lockInput: _phoneUI.IsOpen);
 
         if (!_insideWarehouse)
         {

@@ -131,7 +131,7 @@ public class PhoneUI
 
         if (!IsOpen) return;
 
-        if (InputManager.IsKeyPressed(Keys.Escape))
+        if (InputManager.IsKeyPressed(Keys.Escape) || InputManager.IsButtonPressed(Buttons.B))
         {
             if (_currentApp != PhoneApp.Home) OpenApp(PhoneApp.Home);
             else Toggle();
@@ -378,6 +378,7 @@ public class PhoneUI
         {
             DrawHomeScreen(spriteBatch, pixel, phoneRect, mouse);
             DrawFooterAndHomeBar(spriteBatch, pixel, x, y);
+            DrawVirtualCursor(spriteBatch, pixel, mouse);
             return;
         }
 
@@ -397,6 +398,14 @@ public class PhoneUI
             DrawSettingsApp(spriteBatch, pixel, phoneRect, bodyY, mouse);
 
         DrawFooterAndHomeBar(spriteBatch, pixel, x, y);
+        DrawVirtualCursor(spriteBatch, pixel, mouse);
+    }
+
+    private static void DrawVirtualCursor(SpriteBatch sb, Texture2D pixel, Point mouse)
+    {
+        if (!InputManager.IsGamepadActive) return;
+        DrawRoundedBox(sb, pixel, new Rectangle(mouse.X - 6, mouse.Y - 6, 12, 12), 6, Color.White);
+        DrawRoundedBox(sb, pixel, new Rectangle(mouse.X - 4, mouse.Y - 4, 8, 8), 4, Color.DeepSkyBlue);
     }
     private static void DrawScrollArrowButtons(SpriteBatch sb, Texture2D pixel, Rectangle phoneRect, int bodyY, Point mouse)
     {

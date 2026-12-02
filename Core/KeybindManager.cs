@@ -50,10 +50,46 @@ public static class KeybindManager
         _bindings.TryGetValue(action, out Keys key) ? key : _defaults[action];
 
     public static bool IsActionDown(GameAction action) =>
-        InputManager.IsKeyDown(GetKey(action));
+        InputManager.IsKeyDown(GetKey(action)) || IsGamepadActionDown(action);
 
     public static bool IsActionPressed(GameAction action) =>
-        InputManager.IsKeyPressed(GetKey(action));
+        InputManager.IsKeyPressed(GetKey(action)) || IsGamepadActionPressed(action);
+
+    private static bool IsGamepadActionDown(GameAction action) => action switch
+    {
+        GameAction.Sprint => InputManager.LeftTrigger > 0.35f || InputManager.IsButtonDown(Buttons.LeftStick),
+        _ => false
+    };
+
+    private static bool IsGamepadActionPressed(GameAction action) => action switch
+    {
+        GameAction.Interact => InputManager.IsButtonPressed(Buttons.X),
+        GameAction.Sell => InputManager.IsButtonPressed(Buttons.Y) || InputManager.IsRightTriggerPressed(),
+        GameAction.Phone => InputManager.IsButtonPressed(Buttons.Back) || InputManager.IsButtonPressed(Buttons.Start),
+        GameAction.CycleCan => InputManager.IsButtonPressed(Buttons.RightShoulder),
+        GameAction.Ingredient1 => InputManager.IsButtonPressed(Buttons.DPadLeft),
+        GameAction.Ingredient2 => InputManager.IsButtonPressed(Buttons.DPadRight),
+        _ => false
+    };
+
+    public static string GetControlLabel(GameAction action)
+    {
+        if (InputManager.IsGamepadActive)
+        {
+            return action switch
+            {
+                GameAction.Sprint => "LT",
+                GameAction.Interact => "X",
+                GameAction.Sell => "Y / RT",
+                GameAction.Phone => "Menu",
+                GameAction.CycleCan => "RB",
+                GameAction.Ingredient1 => "D-Left",
+                GameAction.Ingredient2 => "D-Right",
+                _ => GetKeyName(GetKey(action))
+            };
+        }
+        return GetKeyName(GetKey(action));
+    }
 
     public static void Rebind(GameAction action, Keys newKey)
     {

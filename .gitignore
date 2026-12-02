@@ -488,3 +488,11 @@ $RECYCLE.BIN/
 
 # Local Steam test AppID
 steam_appid.txt
+
+# Compiled release archives (publish-all.sh)
+Builds/
+
+# MonoGame Content Pipeline (MGCB) caches
+Content/bin/
+Content/obj/
+*.mgstats

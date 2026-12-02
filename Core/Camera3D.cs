@@ -58,12 +58,16 @@ public class Camera3D
 
     public void Update(Vector3 targetPosition, float dt, bool insideWarehouse, bool lockInput = false)
     {
-        bool keyTilting = false;
+        bool manualTilting = false;
 
         if (!lockInput)
         {
-            if (InputManager.IsKeyPressed(Keys.V))
+            if (InputManager.IsKeyPressed(Keys.V) ||
+                InputManager.IsButtonPressed(Buttons.LeftShoulder) ||
+                InputManager.IsButtonPressed(Buttons.RightStick))
+            {
                 ToggleFirstPerson();
+            }
 
             if (KeybindManager.IsActionDown(GameAction.CameraLeft)) Yaw += YawSpeed * dt;
             if (KeybindManager.IsActionDown(GameAction.CameraRight)) Yaw -= YawSpeed * dt;
@@ -71,14 +75,27 @@ public class Camera3D
             if (KeybindManager.IsActionDown(GameAction.CameraUp))
             {
                 Pitch += PitchSpeed * dt;
-                keyTilting = true;
+                manualTilting = true;
                 _mousePitchIdleTimer = MousePitchResetDelay;
             }
             if (KeybindManager.IsActionDown(GameAction.CameraDown))
             {
                 Pitch -= PitchSpeed * dt;
-                keyTilting = true;
+                manualTilting = true;
                 _mousePitchIdleTimer = MousePitchResetDelay;
+            }
+
+            Vector2 rightStick = InputManager.RightStick;
+            if (rightStick != Vector2.Zero)
+            {
+                float stickSens = 2.6f * SettingsManager.MouseSensitivity;
+                Yaw -= rightStick.X * stickSens * dt;
+                Pitch += rightStick.Y * (stickSens * 0.75f) * dt;
+                if (MathF.Abs(rightStick.Y) > 0.05f)
+                {
+                    manualTilting = true;
+                    _mousePitchIdleTimer = 0f;
+                }
             }
 
             if (InputManager.IsCursorLocked)
@@ -94,8 +111,7 @@ public class Camera3D
 
                 if (mouseDeltaY != 0)
                 {
-                    // In First-Person, moving mouse up looks up (+Pitch); in Third-Person, moving mouse down tilts camera up
-                    Pitch += IsFirstPerson ? (-mouseDeltaY * sensY) : (-mouseDeltaY * sensY);
+                    Pitch += -mouseDeltaY * sensY;
                     _mousePitchIdleTimer = 0f;
                 }
             }
@@ -110,7 +126,7 @@ public class Camera3D
             if (_mousePitchIdleTimer < MousePitchResetDelay)
                 _mousePitchIdleTimer += dt;
 
-            if (!keyTilting && _mousePitchIdleTimer >= MousePitchResetDelay)
+            if (!manualTilting && _mousePitchIdleTimer >= MousePitchResetDelay)
                 Pitch = MathHelper.Lerp(Pitch, DefaultPitch, MathHelper.Clamp(PitchReturnSpeed * dt, 0f, 1f));
         }
 

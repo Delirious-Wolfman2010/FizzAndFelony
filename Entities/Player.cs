@@ -41,9 +41,13 @@ public class Player
             if (KeybindManager.IsActionDown(GameAction.MoveRight)) move += right;
             if (KeybindManager.IsActionDown(GameAction.MoveLeft)) move -= right;
 
+            Vector2 stick = InputManager.LeftStick;
+            if (stick != Vector2.Zero)
+                move += forward * stick.Y + right * stick.X;
+
             isSprinting = KeybindManager.IsActionDown(GameAction.Sprint) || InputManager.IsKeyDown(Keys.RightShift);
 
-            if (InputManager.IsKeyPressed(Keys.Space) && IsGrounded)
+            if ((InputManager.IsKeyPressed(Keys.Space) || InputManager.IsButtonPressed(Buttons.A)) && IsGrounded)
             {
                 VerticalVelocity = JumpSpeed;
             }
@@ -62,12 +66,13 @@ public class Player
 
         if (move != Vector3.Zero)
         {
+            float inputMagnitude = Math.Clamp(move.Length(), 0f, 1f);
             move.Normalize();
 
             float targetYaw = MathF.Atan2(-move.X, -move.Z);
             FacingYaw = LerpAngle(FacingYaw, targetYaw, MathHelper.Clamp(14f * dt, 0f, 1f));
 
-            float currentSpeed = isSprinting ? SprintSpeed : WalkSpeed;
+            float currentSpeed = (isSprinting ? SprintSpeed : WalkSpeed) * inputMagnitude;
             Vector3 velocity = move * currentSpeed * dt;
 
             Vector3 nextX = Position + new Vector3(velocity.X, 0f, 0f);
@@ -80,7 +85,7 @@ public class Player
 
             if (IsGrounded)
             {
-                float cycleSpeed = isSprinting ? 16f : 11f;
+                float cycleSpeed = (isSprinting ? 16f : 11f) * Math.Max(0.45f, inputMagnitude);
                 _walkCycle += dt * cycleSpeed;
             }
         }

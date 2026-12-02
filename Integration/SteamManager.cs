@@ -13,6 +13,7 @@ public static class SteamManager
     public const uint AppId = 480;
 
     public static bool Initialized { get; private set; }
+    public static bool IsRunningOnSteamDeck { get; private set; }
     public static string PlayerName { get; private set; } = "Local Player";
     private static readonly HashSet<string> _localUnlocked = new();
 
@@ -27,17 +28,20 @@ public static class SteamManager
             if (Initialized)
             {
                 PlayerName = SteamClient.Name;
-                Console.WriteLine($"[SteamManager] Initialized for {PlayerName} (AppID {AppId}).");
+                IsRunningOnSteamDeck = SteamUtils.IsRunningOnSteamDeck;
+                Console.WriteLine($"[SteamManager] Initialized for {PlayerName} (AppID {AppId}, SteamDeck: {IsRunningOnSteamDeck}).");
             }
         }
         catch (Exception ex)
         {
             Initialized = false;
+            IsRunningOnSteamDeck = false;
             Console.WriteLine($"[SteamManager] Steam client not running ({ex.Message}); running in offline mode.");
         }
 #else
         Initialized = false;
-        Console.WriteLine("[SteamManager] Running in local dev mode (add Facepunch DLLs to Libs/Steamworks to enable Steam).");
+        IsRunningOnSteamDeck = false;
+        Console.WriteLine("[SteamManager] Running in local dev mode (add Facepunch DLLs to Libs/ to enable Steam).");
 #endif
     }
 
@@ -63,9 +67,7 @@ public static class SteamManager
         if (string.IsNullOrWhiteSpace(achievementId)) return;
 
         if (_localUnlocked.Add(achievementId))
-        {
             Console.WriteLine($"[SteamManager] Achievement Triggered: {achievementId}");
-        }
 
 #if USE_STEAMWORKS
         if (!Initialized) return;
@@ -74,6 +76,7 @@ public static class SteamManager
         if (!ach.State)
         {
             ach.Trigger();
+            SteamUserStats.StoreStats();
         }
 #endif
     }
