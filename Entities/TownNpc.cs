@@ -150,6 +150,7 @@ public class TownNpc
             hair,
             IsFed,
             wearHat: false,
+            isFemale: Profile?.IsFemale ?? false,
             tintOverride: statusTint,
             scale: _visualScale
         );
