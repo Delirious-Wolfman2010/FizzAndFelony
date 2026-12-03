@@ -548,107 +548,257 @@ public class Renderer3D
         }
         ApplyMaterial(SurfaceMaterial.Matte);
     }
-    private void DrawSeamlessTorso3D(Matrix parent, Color coatColor, Color pantsColor, Color skinColor, bool isFemale, Vector3? emissive)
+    private void DrawUnifiedBody3D(
+        Matrix root,
+        float swing,
+        float kneeBendL,
+        float kneeBendR,
+        Color skinTint,
+        Color shirtTint,
+        Texture2D outfitTex,
+        bool isFemale,
+        Vector3? emissive)
     {
-        const int rings = 18;
-        const int slices = 28;
-        const int stride = slices + 1;
+        var verts = new List<VertexPositionNormalTexture>(900);
+        var indices = new List<short>(3200);
 
-        float[] ys = { 0.72f, 0.76f, 0.81f, 0.86f, 0.91f, 0.96f, 1.01f, 1.06f, 1.11f, 1.16f, 1.21f, 1.25f, 1.28f, 1.30f, 1.33f, 1.36f, 1.39f, 1.42f };
-        float[] rx = isFemale
-            ? new[] { 0.135f, 0.168f, 0.172f, 0.152f, 0.132f, 0.124f, 0.128f, 0.138f, 0.150f, 0.158f, 0.165f, 0.152f, 0.115f, 0.068f, 0.052f, 0.049f, 0.048f, 0.048f }
-            : new[] { 0.135f, 0.155f, 0.156f, 0.150f, 0.146f, 0.148f, 0.155f, 0.166f, 0.178f, 0.190f, 0.198f, 0.180f, 0.135f, 0.080f, 0.062f, 0.059f, 0.058f, 0.058f };
-        float[] rz = isFemale
-            ? new[] { 0.105f, 0.122f, 0.120f, 0.105f, 0.092f, 0.088f, 0.092f, 0.102f, 0.112f, 0.114f, 0.108f, 0.098f, 0.082f, 0.062f, 0.050f, 0.048f, 0.048f, 0.048f }
-            : new[] { 0.105f, 0.114f, 0.112f, 0.108f, 0.106f, 0.108f, 0.114f, 0.122f, 0.128f, 0.130f, 0.124f, 0.110f, 0.090f, 0.072f, 0.060f, 0.058f, 0.058f, 0.058f };
-
-        var verts = new VertexPositionNormalTexture[rings * stride];
-
-        for (int r = 0; r < rings; r++)
+        void AppendWeldedTube(
+            Vector3[] centers,
+            float[] rx,
+            float[] rz,
+            float vStart,
+            float vEnd,
+            float uStart,
+            float uEnd,
+            int slices,
+            bool bustAndGlutes = false,
+            bool capTop = false,
+            bool capBottom = false,
+            float[] ringWidthScale = null)
         {
-            float y = ys[r];
-            float zCenter = MathF.Sin((y - 0.72f) / 0.70f * MathHelper.Pi) * -0.015f;
+            int rings = centers.Length;
+            int stride = slices + 1;
+            int baseVert = verts.Count;
+            float uMid = (uStart + uEnd) * 0.5f;
+            float uHalfSpan = (uEnd - uStart) * 0.5f;
 
-            for (int s = 0; s <= slices; s++)
+            for (int r = 0; r < rings; r++)
             {
-                float u = (float)s / slices;
-                float theta = u * MathHelper.TwoPi;
-                float cos = MathF.Cos(theta);
-                float sin = MathF.Sin(theta);
+                float tRing = (float)r / (rings - 1);
+                float v = MathHelper.Lerp(vStart, vEnd, tRing);
+                float wScale = ringWidthScale != null ? ringWidthScale[r] : 1f;
+                float rUStart = uMid - uHalfSpan * wScale;
+                float rUEnd = uMid + uHalfSpan * wScale;
+                Vector3 c = centers[r];
 
-                float x = cos * rx[r];
-                float z = sin * rz[r] + zCenter;
+                Vector3 tangent = r == 0
+                    ? Vector3.Normalize(centers[1] - centers[0])
+                    : r == rings - 1
+                        ? Vector3.Normalize(centers[r] - centers[r - 1])
+                        : Vector3.Normalize(centers[r + 1] - centers[r - 1]);
 
-                if (sin > 0f && y >= 0.73f && y <= 0.87f)
+                Vector3 refUp = MathF.Abs(tangent.Y) > 0.92f ? Vector3.Backward : Vector3.Up;
+                Vector3 right = Vector3.Normalize(Vector3.Cross(refUp, tangent));
+                Vector3 back = Vector3.Cross(tangent, right);
+
+                for (int s = 0; s <= slices; s++)
                 {
-                    float gluteBand = MathF.Sin((y - 0.73f) / 0.14f * MathHelper.Pi);
-                    float cheekSplit = 0.65f + 0.35f * MathF.Abs(cos);
-                    z += sin * gluteBand * cheekSplit * (isFemale ? 0.036f : 0.024f);
+                    float uFrac = (float)s / slices;
+                    float u = MathHelper.Lerp(rUStart, rUEnd, uFrac);
+                    float theta = (uFrac + 0.25f) * MathHelper.TwoPi;
+                    float cos = MathF.Cos(theta);
+                    float sin = MathF.Sin(theta);
+
+                    Vector3 offset = right * (cos * rx[r]) + back * (sin * rz[r]);
+
+                    if (bustAndGlutes)
+                    {
+                        float y = c.Y;
+                        if (sin > 0f && y >= 0.73f && y <= 0.87f)
+                        {
+                            float gluteBand = MathF.Sin((y - 0.73f) / 0.14f * MathHelper.Pi);
+                            offset += back * (sin * gluteBand * (0.65f + 0.35f * MathF.Abs(cos)) * (isFemale ? 0.036f : 0.024f));
+                        }
+                        if (isFemale && sin < -0.15f && y >= 1.05f && y <= 1.21f)
+                        {
+                            float vBand = MathF.Sin((y - 1.05f) / 0.16f * MathHelper.Pi);
+                            float frontFactor = MathF.Pow(-sin, 1.4f);
+                            float lobe = MathF.Sin(Math.Clamp(MathF.Abs(cos) * 2.2f, 0.15f, MathHelper.Pi - 0.15f));
+                            offset -= back * (vBand * frontFactor * (0.025f + 0.052f * lobe));
+                        }
+                    }
+
+                    Vector3 pos = c + offset;
+                    Vector3 norm = offset.LengthSquared() > 1e-6f ? Vector3.Normalize(offset) : tangent;
+                    verts.Add(new VertexPositionNormalTexture(pos, norm, new Vector2(u, v)));
                 }
-
-                if (isFemale && sin < -0.15f && y >= 1.05f && y <= 1.21f)
-                {
-                    float vBand = MathF.Sin((y - 1.05f) / 0.16f * MathHelper.Pi);
-                    float frontFactor = MathF.Pow(-sin, 1.4f);
-                    float lobe = MathF.Sin(Math.Clamp(MathF.Abs(cos) * 2.2f, 0.15f, MathHelper.Pi - 0.15f));
-                    z -= vBand * frontFactor * (0.025f + 0.052f * lobe);
-                }
-
-                Vector3 pos = new(x, y, z);
-                Vector3 norm = Vector3.Normalize(new Vector3(x / (rx[r] * rx[r]), 0f, (z - zCenter) / (rz[r] * rz[r])));
-                verts[r * stride + s] = new VertexPositionNormalTexture(pos, norm, new Vector2(u, (float)r / (rings - 1)));
             }
-        }
 
-        for (int r = 1; r < rings - 1; r++)
-        {
-            for (int s = 0; s < slices; s++)
-            {
-                int sPrev = (s - 1 + slices) % slices;
-                int sNext = (s + 1) % slices;
-                Vector3 dU = verts[r * stride + sNext].Position - verts[r * stride + sPrev].Position;
-                Vector3 dV = verts[(r + 1) * stride + s].Position - verts[(r - 1) * stride + s].Position;
-                Vector3 n = Vector3.Cross(dV, dU);
-                if (n.LengthSquared() > 1e-8f)
-                    verts[r * stride + s].Normal = Vector3.Normalize(n);
-            }
-            verts[r * stride + slices].Normal = verts[r * stride].Normal;
-        }
-
-        void DrawBand(int rStart, int rEnd, Color color, SurfaceMaterial mat)
-        {
-            int bandRings = rEnd - rStart;
-            var indices = new short[bandRings * slices * 6];
-            int k = 0;
-            for (int r = rStart; r < rEnd; r++)
+            for (int r = 1; r < rings - 1; r++)
             {
                 for (int s = 0; s < slices; s++)
                 {
-                    short a = (short)(r * stride + s);
-                    short b = (short)((r + 1) * stride + s);
-                    short c = (short)((r + 1) * stride + (s + 1));
-                    short d = (short)(r * stride + (s + 1));
-                    indices[k++] = a; indices[k++] = b; indices[k++] = d;
-                    indices[k++] = b; indices[k++] = c; indices[k++] = d;
+                    int sPrev = (s - 1 + slices) % slices;
+                    int sNext = (s + 1) % slices;
+                    Vector3 dU = verts[baseVert + r * stride + sNext].Position - verts[baseVert + r * stride + sPrev].Position;
+                    Vector3 dV = verts[baseVert + (r + 1) * stride + s].Position - verts[baseVert + (r - 1) * stride + s].Position;
+                    Vector3 n = Vector3.Cross(dV, dU);
+                    if (n.LengthSquared() > 1e-8f)
+                    {
+                        var vtx = verts[baseVert + r * stride + s];
+                        vtx.Normal = Vector3.Normalize(n);
+                        verts[baseVert + r * stride + s] = vtx;
+                    }
+                }
+                var seam = verts[baseVert + r * stride + slices];
+                seam.Normal = verts[baseVert + r * stride].Normal;
+                verts[baseVert + r * stride + slices] = seam;
+            }
+
+            for (int r = 0; r < rings - 1; r++)
+            {
+                for (int s = 0; s < slices; s++)
+                {
+                    short a = (short)(baseVert + r * stride + s);
+                    short b = (short)(baseVert + (r + 1) * stride + s);
+                    short cIdx = (short)(baseVert + (r + 1) * stride + (s + 1));
+                    short d = (short)(baseVert + r * stride + (s + 1));
+                    indices.AddRange(new short[] { a, b, d, b, cIdx, d });
                 }
             }
 
-            ApplyMaterial(mat, emissive);
-            _worldEffect.World = parent;
-            _worldEffect.Texture = _whiteTex;
-            _worldEffect.DiffuseColor = color.ToVector3();
-            _worldEffect.Alpha = 1f;
-
-            foreach (EffectPass pass in _worldEffect.CurrentTechnique.Passes)
+            if (capTop)
             {
-                pass.Apply();
-                _graphicsDevice.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, verts, 0, verts.Length, indices, 0, indices.Length / 3);
+                short topIdx = (short)verts.Count;
+                Vector3 topDir = Vector3.Normalize(centers[0] - centers[1]);
+                verts.Add(new VertexPositionNormalTexture(centers[0] + topDir * (rx[0] * 0.55f), topDir, new Vector2(uMid, vStart)));
+                for (int s = 0; s < slices; s++)
+                    indices.AddRange(new short[] { topIdx, (short)(baseVert + s + 1), (short)(baseVert + s) });
+            }
+
+            if (capBottom)
+            {
+                short botIdx = (short)verts.Count;
+                int lastR = rings - 1;
+                Vector3 botDir = Vector3.Normalize(centers[lastR] - centers[lastR - 1]);
+                verts.Add(new VertexPositionNormalTexture(centers[lastR] + botDir * (rx[lastR] * 0.55f), botDir, new Vector2(uMid, vEnd)));
+                for (int s = 0; s < slices; s++)
+                    indices.AddRange(new short[] { botIdx, (short)(baseVert + lastR * stride + s), (short)(baseVert + lastR * stride + s + 1) });
             }
         }
+        float[] ys = { 1.42f, 1.38f, 1.34f, 1.30f, 1.27f, 1.23f, 1.18f, 1.13f, 1.08f, 1.03f, 0.98f, 0.93f, 0.88f, 0.83f, 0.78f, 0.73f };
+        float[] rx = isFemale
+            ? new[] { 0.048f, 0.049f, 0.053f, 0.072f, 0.118f, 0.156f, 0.164f, 0.156f, 0.146f, 0.134f, 0.125f, 0.128f, 0.144f, 0.166f, 0.170f, 0.140f }
+            : new[] { 0.058f, 0.059f, 0.063f, 0.084f, 0.138f, 0.184f, 0.196f, 0.186f, 0.174f, 0.162f, 0.152f, 0.147f, 0.150f, 0.156f, 0.155f, 0.136f };
+        float[] rz = isFemale
+            ? new[] { 0.048f, 0.048f, 0.051f, 0.064f, 0.084f, 0.100f, 0.110f, 0.114f, 0.108f, 0.098f, 0.090f, 0.090f, 0.100f, 0.116f, 0.120f, 0.104f }
+            : new[] { 0.058f, 0.058f, 0.061f, 0.074f, 0.092f, 0.112f, 0.126f, 0.130f, 0.126f, 0.118f, 0.110f, 0.107f, 0.109f, 0.113f, 0.114f, 0.104f };
 
-        DrawBand(0, 3, pantsColor, SurfaceMaterial.Matte);
-        DrawBand(3, 13, coatColor, SurfaceMaterial.Matte);
-        DrawBand(13, rings - 1, skinColor, SurfaceMaterial.Satin);
+        var torsoCenters = new Vector3[ys.Length];
+        var torsoWidthScale = new float[ys.Length];
+        float maxTorsoPerimeter = 0f;
+        for (int i = 0; i < ys.Length; i++)
+        {
+            torsoCenters[i] = new Vector3(0f, ys[i], MathF.Sin((ys[i] - 0.73f) / 0.69f * MathHelper.Pi) * -0.015f);
+            float perim = MathF.PI * (rx[i] + rz[i]);
+            if (isFemale && ys[i] >= 1.05f && ys[i] <= 1.21f) perim += 0.065f;
+            if (ys[i] >= 0.73f && ys[i] <= 0.87f) perim += isFemale ? 0.045f : 0.030f;
+            torsoWidthScale[i] = perim;
+            if (perim > maxTorsoPerimeter) maxTorsoPerimeter = perim;
+        }
+        for (int i = 0; i < ys.Length; i++)
+            torsoWidthScale[i] /= maxTorsoPerimeter;
+
+        AppendWeldedTube(torsoCenters, rx, rz, 0.00f, 0.57f, 0.00f, 0.50f, slices: 26, bustAndGlutes: true, capBottom: true, ringWidthScale: torsoWidthScale);
+
+        float hipSpread = isFemale ? 0.088f : 0.094f;
+        float hipR = isFemale ? 0.078f : 0.080f;
+        float kneeR = isFemale ? 0.058f : 0.062f;
+        float ankleR = isFemale ? 0.043f : 0.047f;
+        float[] legWidthScale = { 1.0f, 0.92f, 0.76f, 0.68f, 0.58f, 0.78f };
+
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float legSwing = side == -1 ? swing : -swing;
+            float kneeBend = side == -1 ? kneeBendL : kneeBendR;
+
+            Vector3 hipPivot = new(side * hipSpread, 0.74f, 0.005f);
+            Matrix hipRot = Matrix.CreateRotationX(legSwing);
+            Vector3 kneeRel = Vector3.Transform(new Vector3(0f, -0.33f, 0f), hipRot);
+            Matrix shinRot = Matrix.CreateRotationX(legSwing - kneeBend);
+            Vector3 ankleRel = kneeRel + Vector3.Transform(new Vector3(0f, -0.35f, 0f), shinRot);
+            Vector3 footRel = ankleRel + Vector3.Transform(new Vector3(0f, -0.045f, -0.04f), shinRot);
+
+            AppendWeldedTube(
+                new[]
+                {
+                    hipPivot + Vector3.Transform(new Vector3(0f, 0.03f, 0f), hipRot),
+                    hipPivot + Vector3.Transform(new Vector3(0f, -0.16f, 0f), hipRot),
+                    hipPivot + kneeRel,
+                    hipPivot + Vector3.Lerp(kneeRel, ankleRel, 0.55f),
+                    hipPivot + ankleRel,
+                    hipPivot + footRel
+                },
+                new[] { hipR * 0.96f, hipR * 0.88f, kneeR, kneeR * 0.88f, ankleR, ankleR * 1.15f },
+                new[] { hipR * 1.02f, hipR * 0.92f, kneeR * 1.04f, kneeR * 0.92f, ankleR * 1.05f, ankleR * 1.85f },
+                0.57f, 1.00f, 0.50f, 0.72f, slices: 18, capTop: true, capBottom: true, ringWidthScale: legWidthScale
+            );
+        }
+
+        float shoulderX = isFemale ? 0.148f : 0.180f;
+        float armR = isFemale ? 0.046f : 0.056f;
+        float[] armWidthScale = { 1.0f, 0.85f, 0.72f, 0.62f, 0.52f, 0.55f };
+
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float armSwing = side == -1 ? -swing * 0.70f : swing * 0.70f;
+            Vector3 shoulderPivot = new(side * shoulderX, 1.20f, 0f);
+            Matrix armRot = Matrix.CreateRotationZ(side * 0.07f) * Matrix.CreateRotationX(armSwing);
+
+            Vector3 p0 = shoulderPivot + Vector3.Transform(new Vector3(-side * 0.045f, 0.01f, 0f), armRot);
+            Vector3 p1 = shoulderPivot + Vector3.Transform(new Vector3(0f, -0.08f, 0f), armRot);
+            Vector3 p2 = shoulderPivot + Vector3.Transform(new Vector3(0f, -0.23f, 0.01f), armRot);
+            Vector3 p3 = shoulderPivot + Vector3.Transform(new Vector3(0f, -0.35f, -0.02f), armRot);
+            Vector3 p4 = shoulderPivot + Vector3.Transform(new Vector3(0f, -0.45f, -0.048f), armRot);
+            Vector3 p5 = shoulderPivot + Vector3.Transform(new Vector3(0f, -0.50f, -0.056f), armRot);
+
+            AppendWeldedTube(
+                new[] { p0, p1, p2, p3, p4, p5 },
+                new[] { armR * 1.15f, armR * 0.96f, armR * 0.80f, armR * 0.68f, armR * 0.55f, armR * 0.62f },
+                new[] { armR * 1.20f, armR * 0.98f, armR * 0.82f, armR * 0.70f, armR * 0.58f, armR * 0.48f },
+                0.14f, 0.54f, 0.74f, 1.00f, slices: 16, capTop: true, capBottom: true, ringWidthScale: armWidthScale
+            );
+        }
+
+        var vArr = verts.ToArray();
+        var iArr = indices.ToArray();
+
+        ApplyMaterial(SurfaceMaterial.Satin, emissive);
+        _worldEffect.World = root;
+        _worldEffect.Texture = _whiteTex;
+        _worldEffect.DiffuseColor = skinTint.ToVector3();
+        _worldEffect.Alpha = 1f;
+
+        foreach (EffectPass pass in _worldEffect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            _graphicsDevice.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, vArr, 0, vArr.Length, iArr, 0, iArr.Length / 3);
+        }
+
+        _graphicsDevice.BlendState = BlendState.AlphaBlend;
+        _graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+        ApplyMaterial(SurfaceMaterial.Matte, emissive);
+        _worldEffect.Texture = outfitTex;
+        _worldEffect.DiffuseColor = shirtTint.ToVector3();
+        _worldEffect.Alpha = 1f;
+
+        foreach (EffectPass pass in _worldEffect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            _graphicsDevice.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, vArr, 0, vArr.Length, iArr, 0, iArr.Length / 3);
+        }
+
+        _graphicsDevice.DepthStencilState = DepthStencilState.Default;
         ApplyMaterial(SurfaceMaterial.Matte);
     }
     public void DrawCharacter3D(
@@ -673,86 +823,30 @@ public class Renderer3D
         float bob = MathF.Abs(MathF.Sin(walkCycle)) * 0.025f;
 
         Color skin = Tint(new Color(238, 196, 165));
-        Color pants = Tint(isFed ? new Color(22, 25, 32) : (isFemale ? new Color(42, 52, 76) : new Color(46, 55, 70)));
-        Color shoes = Tint(isFed ? new Color(18, 18, 22) : new Color(40, 35, 34));
-        Color coat = Tint(isFed ? new Color(26, 30, 38) : coatColor);
+        Color coat = Tint(isFed ? Color.White : coatColor);
         Color hair = Tint(isFed ? new Color(20, 20, 24) : hairColor);
 
+        RegisteredOutfit outfit = ClothingTextureGenerator.ResolveOutfit(_graphicsDevice, isFed, isPlayer: wearHat, isFemale, coatColor);
+        Color effectiveTint = outfit.AllowColorTint ? coat : Tint(Color.White);
         Matrix bodyRoot = Matrix.CreateTranslation(0f, bob, 0f) * root;
 
-        // 1. One Seamless Continuous Torso, Hips, Bust, Shoulders & Neck
-        DrawSeamlessTorso3D(bodyRoot, coat, pants, skin, isFemale, glow);
+        DrawUnifiedBody3D(bodyRoot, swing, kneeBendL, kneeBendR, skin, effectiveTint, outfit.Texture, isFemale, glow);
 
-        if (isFed)
-        {
-            DrawSphere3D(Matrix.CreateScale(0.11f, 0.24f, 0.04f) * Matrix.CreateTranslation(0f, 1.15f, -0.115f) * bodyRoot, Tint(Color.WhiteSmoke), SurfaceMaterial.Matte);
-            DrawCapsule3D(new Vector3(0f, 1.24f, -0.132f), new Vector3(0f, 1.03f, -0.128f), 0.018f, 0.012f, bodyRoot, Tint(Color.Crimson), SurfaceMaterial.Satin);
-        }
-
-        // 2. Connected Tapered Legs (Cleanly seated under pelvis without poking through waist/glutes)
         float hipSpread = isFemale ? 0.088f : 0.094f;
         for (int side = -1; side <= 1; side += 2)
         {
             float legSwing = side == -1 ? swing : -swing;
             float kneeBend = side == -1 ? kneeBendL : kneeBendR;
-
             Matrix hipRot = Matrix.CreateRotationX(legSwing) * Matrix.CreateTranslation(side * hipSpread, 0.74f, 0.005f) * bodyRoot;
             Vector3 kneePos = new(0f, -0.33f, 0f);
-            Vector3 anklePos = kneePos + Vector3.Transform(new Vector3(0f, -0.35f, 0f), Matrix.CreateRotationX(-kneeBend));
+            Matrix kneeRot = Matrix.CreateRotationX(-kneeBend) * Matrix.CreateTranslation(kneePos) * hipRot;
+            DrawSphere3D(Matrix.CreateScale(0.105f, 0.072f, 0.21f) * Matrix.CreateTranslation(0f, -0.382f, -0.045f) * kneeRot, Tint(new Color(38, 34, 34)), SurfaceMaterial.Satin, glow);
 
-            float hipR = isFemale ? 0.080f : 0.082f;
-            float kneeR = isFemale ? 0.058f : 0.062f;
-            float ankleR = isFemale ? 0.043f : 0.047f;
-
-            DrawContinuousLimb3D(
-                new[] { new Vector3(0f, 0.03f, 0f), new Vector3(0f, -0.15f, 0f), kneePos, Vector3.Lerp(kneePos, anklePos, 0.5f), anklePos },
-                new[] { hipR * 0.96f, hipR * 0.88f, kneeR, kneeR * 0.90f, ankleR },
-                new[] { hipR * 1.02f, hipR * 0.92f, kneeR * 1.04f, kneeR * 0.92f, ankleR * 1.05f },
-                hipRot,
-                pants,
-                SurfaceMaterial.Matte,
-                glow
-            );
-
-            Matrix ankleRot = Matrix.CreateRotationX(-kneeBend) * Matrix.CreateTranslation(anklePos) * hipRot;
-            DrawSphere3D(Matrix.CreateScale(0.105f, 0.072f, 0.20f) * Matrix.CreateTranslation(0f, -0.032f, -0.042f) * ankleRot, shoes, SurfaceMaterial.Satin, glow);
-        }
-
-        // 3. Connected Natural Arms (Embedded deltoid joint so swinging never separates)
-        float shoulderX = isFemale ? 0.148f : 0.180f;
-        float armBaseR = isFemale ? 0.046f : 0.056f;
-        for (int side = -1; side <= 1; side += 2)
-        {
             float armSwing = side == -1 ? -swing * 0.70f : swing * 0.70f;
-            Matrix armRot = Matrix.CreateRotationZ(side * 0.07f) * Matrix.CreateRotationX(armSwing) * Matrix.CreateTranslation(side * shoulderX, 1.20f, 0f) * bodyRoot;
-
-            Vector3 elbowPos = new(0f, -0.23f, 0.01f);
-            Vector3 wristPos = new(0f, -0.44f, -0.045f);
-
-            DrawContinuousLimb3D(
-                new[] { new Vector3(-side * 0.045f, 0.01f, 0f), new Vector3(0f, -0.04f, 0f), new Vector3(0f, -0.14f, 0.005f), elbowPos },
-                new[] { armBaseR * 1.15f, armBaseR * 1.02f, armBaseR * 0.88f, armBaseR * 0.80f },
-                new[] { armBaseR * 1.20f, armBaseR * 1.05f, armBaseR * 0.90f, armBaseR * 0.82f },
-                armRot,
-                coat,
-                SurfaceMaterial.Matte,
-                glow
-            );
-
-            DrawContinuousLimb3D(
-                new[] { elbowPos, Vector3.Lerp(elbowPos, wristPos, 0.5f), wristPos },
-                new[] { armBaseR * 0.78f, armBaseR * 0.68f, armBaseR * 0.55f },
-                new[] { armBaseR * 0.80f, armBaseR * 0.70f, armBaseR * 0.58f },
-                armRot,
-                skin,
-                SurfaceMaterial.Satin,
-                glow
-            );
-
-            DrawSphere3D(Matrix.CreateScale(armBaseR * 1.25f, armBaseR * 1.75f, armBaseR * 0.95f) * Matrix.CreateTranslation(wristPos + new Vector3(0f, -0.035f, -0.01f)) * armRot, skin, SurfaceMaterial.Satin, glow);
+            Matrix armRot = Matrix.CreateRotationZ(side * 0.07f) * Matrix.CreateRotationX(armSwing) * Matrix.CreateTranslation(side * (isFemale ? 0.148f : 0.180f), 1.20f, 0f) * bodyRoot;
+            DrawSphere3D(Matrix.CreateScale(0.058f, 0.088f, 0.045f) * Matrix.CreateTranslation(0f, -0.495f, -0.056f) * armRot, skin, SurfaceMaterial.Satin, glow);
         }
 
-        // 4. Smooth Oval Head & Friendly Face (Single continuous head curve—no protruding chin lump)
         float headW = isFemale ? 0.205f : 0.220f;
         float headH = 0.265f;
         float headD = 0.222f;
@@ -786,7 +880,6 @@ public class Renderer3D
             DrawCapsule3D(new Vector3(0f, 1.431f, -0.110f), new Vector3(0.022f, 1.436f, -0.104f), 0.0042f, 0.0042f, bodyRoot, lipColor, SurfaceMaterial.Satin);
         }
 
-        // 5. Contoured Hair (Smooth Cranial Cap + Solid Draped Back Hair for Females)
         DrawSphere3D(Matrix.CreateScale(headW * 1.07f, headH * 0.93f, headD * 1.08f) * Matrix.CreateTranslation(0f, 1.510f, 0.008f) * bodyRoot, hair, SurfaceMaterial.Satin, glow);
 
         if (isFemale)
