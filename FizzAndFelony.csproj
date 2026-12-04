@@ -10,16 +10,23 @@
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('OSX')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'X64'">osx-x64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">win-x64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</RuntimeIdentifier>
-    <DefineConstants Condition="Exists('Libs\Facepunch.Steamworks.Posix.dll') Or Exists('Libs\Facepunch.Steamworks.Win64.dll')">$(DefineConstants);USE_STEAMWORKS</DefineConstants>
   </PropertyGroup>
+
+  <PropertyGroup Condition="'$(DisableSteamworks)' != 'true'">
+    <DefineConstants Condition="$(RuntimeIdentifier.StartsWith('win')) And Exists('Libs/Facepunch.Steamworks.Win64.dll')">$(DefineConstants);USE_STEAMWORKS</DefineConstants>
+    <DefineConstants Condition="!$(RuntimeIdentifier.StartsWith('win')) And Exists('Libs/Facepunch.Steamworks.Posix.dll')">$(DefineConstants);USE_STEAMWORKS</DefineConstants>
+  </PropertyGroup>
+
   <PropertyGroup>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Icon.ico</ApplicationIcon>
   </PropertyGroup>
+
   <ItemGroup>
     <None Remove="Icon.ico" />
     <None Remove="Icon.bmp" />
   </ItemGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="Icon.ico">
       <LogicalName>Icon.ico</LogicalName>
@@ -28,38 +35,42 @@
       <LogicalName>Icon.bmp</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="FontStashSharp.MonoGame" Version="1.6.2" />
     <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
     <PackageReference Include="MonoGame.Content.Builder.Task" Version="3.8.6.1" />
   </ItemGroup>
-  <ItemGroup Condition="!$(RuntimeIdentifier.StartsWith('win')) And Exists('Libs\Facepunch.Steamworks.Posix.dll')">
+
+  <ItemGroup Condition="'$(DisableSteamworks)' != 'true' And !$(RuntimeIdentifier.StartsWith('win')) And Exists('Libs/Facepunch.Steamworks.Posix.dll')">
     <Reference Include="Facepunch.Steamworks.Posix">
-      <HintPath>Libs\Facepunch.Steamworks.Posix.dll</HintPath>
+      <HintPath>Libs/Facepunch.Steamworks.Posix.dll</HintPath>
     </Reference>
   </ItemGroup>
-  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('win')) And Exists('Libs\Facepunch.Steamworks.Win64.dll')">
+
+  <ItemGroup Condition="'$(DisableSteamworks)' != 'true' And $(RuntimeIdentifier.StartsWith('win')) And Exists('Libs/Facepunch.Steamworks.Win64.dll')">
     <Reference Include="Facepunch.Steamworks.Win64">
-      <HintPath>Libs\Facepunch.Steamworks.Win64.dll</HintPath>
+      <HintPath>Libs/Facepunch.Steamworks.Win64.dll</HintPath>
     </Reference>
   </ItemGroup>
+
   <ItemGroup>
-    <None Update="Libs\libsteam_api.dylib" Condition="$(RuntimeIdentifier.StartsWith('osx')) And Exists('Libs\libsteam_api.dylib')">
+    <None Update="Libs/libsteam_api.dylib" Condition="'$(DisableSteamworks)' != 'true' And $(RuntimeIdentifier.StartsWith('osx')) And Exists('Libs/libsteam_api.dylib')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>libsteam_api.dylib</Link>
     </None>
-    <None Update="Libs\libsteam_api.so" Condition="$(RuntimeIdentifier.StartsWith('linux')) And Exists('Libs\libsteam_api.so')">
+    <None Update="Libs/libsteam_api.so" Condition="'$(DisableSteamworks)' != 'true' And $(RuntimeIdentifier.StartsWith('linux')) And Exists('Libs/libsteam_api.so')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>libsteam_api.so</Link>
     </None>
-    <None Update="Libs\steam_api64.dll" Condition="$(RuntimeIdentifier.StartsWith('win')) And Exists('Libs\steam_api64.dll')">
+    <None Update="Libs/steam_api64.dll" Condition="'$(DisableSteamworks)' != 'true' And $(RuntimeIdentifier.StartsWith('win')) And Exists('Libs/steam_api64.dll')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>steam_api64.dll</Link>
     </None>
-    <None Update="Content\Fonts\**\*">
+    <None Update="Content/Fonts/**/*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Update="Content\Outfits\**\*">
+    <None Update="Content/Outfits/**/*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="steam_appid.txt" Condition="'$(Configuration)' == 'Debug' And Exists('steam_appid.txt')">

@@ -24,7 +24,12 @@ public static class SteamManager
         {
             SteamClient.Init(AppId, asyncCallbacks: false);
             Initialized = SteamClient.IsValid;
-
+            if (Initialized)
+            {
+                SteamUserStats.RequestCurrentStats();
+                PlayerName = SteamClient.Name;
+                IsRunningOnSteamDeck = SteamUtils.IsRunningOnSteamDeck;
+            }
             if (Initialized)
             {
                 PlayerName = SteamClient.Name;
@@ -105,7 +110,10 @@ public static class SteamManager
     public static bool WriteCloudFile(string fileName, string content)
     {
 #if USE_STEAMWORKS
-        if (!Initialized || !SteamRemoteStorage.IsCloudEnabled)
+        if (!Initialized || !SteamRemoteStorage.IsCloudEnabled || !SteamRemoteStorage.IsCloudEnabledForApp)
+            return false;
+
+        if (string.IsNullOrWhiteSpace(fileName) || content == null)
             return false;
 
         byte[] data = Encoding.UTF8.GetBytes(content);
@@ -119,10 +127,10 @@ public static class SteamManager
     {
         content = null;
 #if USE_STEAMWORKS
-        if (!Initialized || !SteamRemoteStorage.IsCloudEnabled)
+        if (!Initialized || !SteamRemoteStorage.IsCloudEnabled || !SteamRemoteStorage.IsCloudEnabledForApp)
             return false;
 
-        if (!SteamRemoteStorage.FileExists(fileName))
+        if (string.IsNullOrWhiteSpace(fileName) || !SteamRemoteStorage.FileExists(fileName))
             return false;
 
         byte[] buffer = SteamRemoteStorage.FileRead(fileName);
