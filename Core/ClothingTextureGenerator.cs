@@ -56,8 +56,8 @@ public static class ClothingTextureGenerator
         try
         {
             Directory.CreateDirectory(outfitsDir);
-            ExportTemplateGuideIfMissing(device, Path.Combine(outfitsDir, "_UV_TEMPLATE_MALE.png"), isFemale: false);
-            ExportTemplateGuideIfMissing(device, Path.Combine(outfitsDir, "_UV_TEMPLATE_FEMALE.png"), isFemale: true);
+            ExportTriangleTemplateIfMissing(device, Path.Combine(outfitsDir, "_UV_TEMPLATE_MALE.png"), isFemale: false);
+            ExportTriangleTemplateIfMissing(device, Path.Combine(outfitsDir, "_UV_TEMPLATE_FEMALE.png"), isFemale: true);
 
             string[] files = Directory.GetFiles(outfitsDir, "*.png");
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);
@@ -143,6 +143,7 @@ public static class ClothingTextureGenerator
 
         return new RegisteredOutfit(fallbackStyle.ToString(), GetBuiltInTexture(device, fallbackStyle), AllowColorTint: !isFed, OutfitGender.Unisex);
     }
+
     public static Texture2D GetBuiltInTexture(GraphicsDevice device, OutfitStyle style)
     {
         int idx = (int)style;
@@ -159,102 +160,141 @@ public static class ClothingTextureGenerator
             data[i] = Color.FromNonPremultiplied(data[i].R, data[i].G, data[i].B, data[i].A);
         tex.SetData(data);
     }
-
-    private static void ExportTemplateGuideIfMissing(GraphicsDevice device, string path, bool isFemale)
+    private static void ExportTriangleTemplateIfMissing(GraphicsDevice device, string path, bool isFemale)
     {
         if (File.Exists(path)) return;
 
-        const int w = 256;
+        const int w = 512;
         const int h = 256;
-        using Texture2D guide = new(device, w, h);
-        Color[] pixels = new Color[w * h];
+        bool[] mask = new bool[w * h];
 
-        // Exact proportional width curve matching DrawUnifiedBody3D's ring circumference
-        float GetTorsoHalfWidthU(float v)
+        HumanBodyMeshBuilder.BuildBodyMesh(isFemale, 0f, 0f, 0f, out var verts, out var indices);
+
+        static float EdgeFn(Vector2 a, Vector2 b, Vector2 p) => (p.X - a.X) * (b.Y - a.Y) - (p.Y - a.Y) * (b.X - a.X);
+
+        for (int i = 0; i < indices.Length; i += 3)
         {
-            if (v < 0.085f) return 0.075f; // Neck
-            if (v < 0.16f)  return MathHelper.Lerp(0.075f, isFemale ? 0.225f : 0.250f, (v - 0.085f) / 0.075f); // Shoulders
-            if (v < 0.36f)
+            Vector2 uv0 = verts[indices[i]].TextureCoordinate;
+            Vector2 uv1 = verts[indices[i + 1]].TextureCoordinate;
+            Vector2 uv2 = verts[indices[i + 2]].TextureCoordinate;
+
+            Vector2 p0 = new(uv0.X * (w - 1), uv0.Y * (h - 1));
+            Vector2 p1 = new(uv1.X * (w - 1), uv1.Y * (h - 1));
+            Vector2 p2 = new(uv2.X * (w - 1), uv2.Y * (h - 1));
+
+            int minX = Math.Clamp((int)MathF.Floor(MathF.Min(p0.X, MathF.Min(p1.X, p2.X))), 0, w - 1);
+            int maxX = Math.Clamp((int)MathF.Ceiling(MathF.Max(p0.X, MathF.Max(p1.X, p2.X))), 0, w - 1);
+            int minY = Math.Clamp((int)MathF.Floor(MathF.Min(p0.Y, MathF.Min(p1.Y, p2.Y))), 0, h - 1);
+            int maxY = Math.Clamp((int)MathF.Ceiling(MathF.Max(p0.Y, MathF.Max(p1.Y, p2.Y))), 0, h - 1);
+
+            float area = EdgeFn(p0, p1, p2);
+            if (MathF.Abs(area) < 1e-5f) continue;
+
+            for (int y = minY; y <= maxY; y++)
             {
-                float t = (v - 0.16f) / 0.20f;
-                return isFemale
-                    ? MathHelper.Lerp(0.235f, 0.175f, t) + MathF.Sin(t * MathHelper.Pi) * 0.022f // Bust -> cinched waist
-                    : MathHelper.Lerp(0.250f, 0.200f, t);                                        // Chest -> waist
+                for (int x = minX; x <= maxX; x++)
+                {
+                    Vector2 p = new(x + 0.5f, y + 0.5f);
+                    float w0 = EdgeFn(p1, p2, p);
+                    float w1 = EdgeFn(p2, p0, p);
+                    float w2 = EdgeFn(p0, p1, p);
+                    if ((w0 >= 0f && w1 >= 0f && w2 >= 0f) || (w0 <= 0f && w1 <= 0f && w2 <= 0f))
+                        mask[y * w + x] = true;
+                }
             }
-            if (v < 0.53f)
-            {
-                float t = (v - 0.36f) / 0.17f;
-                return isFemale
-                    ? MathHelper.Lerp(0.175f, 0.248f, MathF.Sin(t * MathHelper.PiOver2)) // Waist -> curved hips
-                    : MathHelper.Lerp(0.200f, 0.215f, t);
-            }
-            return isFemale ? 0.235f : 0.205f;
         }
+
+        Color[] pixels = new Color[w * h];
+        Color bg = new(245, 246, 248, 255);
+        Color fill = new(220, 224, 230, 255);
+        Color outline = new(30, 34, 42, 255);
 
         for (int y = 0; y < h; y++)
         {
-            float v = (float)y / (h - 1);
             for (int x = 0; x < w; x++)
             {
-                float u = (float)x / (w - 1);
-                Color c = new(24, 26, 32, 85); // Outside UV islands (transparent in outfits)
-
-                // 1. Torso Island (centered at U = 0.25, curved silhouette!)
-                if (v <= 0.57f)
+                if (!mask[y * w + x])
                 {
-                    float halfW = GetTorsoHalfWidthU(v);
-                    float distFromFront = MathF.Abs(u - 0.25f);
-                    if (distFromFront <= halfW)
+                    pixels[y * w + x] = bg;
+                    continue;
+                }
+
+                bool isBorder = false;
+                for (int dy = -1; dy <= 1 && !isBorder; dy++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
                     {
-                        if (v < 0.085f)
-                            c = new Color(210, 170, 140, 130); // Neck (skin)
-                        else if (distFromFront < (isFemale ? 0.052f : 0.040f) && v < (isFemale ? 0.145f : 0.125f))
-                            c = new Color(210, 170, 140, 130); // Front neckline scoop
-                        else if (v >= 0.53f)
-                            c = isFemale ? new Color(220, 120, 165, 235) : new Color(160, 100, 60, 235); // Belt / Hip band
-                        else if (distFromFront < 0.012f)
-                            c = new Color(255, 85, 85, 245); // Front centerline (buttons/zipper)
-                        else if (MathF.Abs(distFromFront - halfW) < 0.012f)
-                            c = new Color(175, 130, 225, 235); // Back seam edge
-                        else if (isFemale && v >= 0.21f && v <= 0.33f && MathF.Abs(distFromFront - 0.055f) < 0.030f)
-                            c = new Color(255, 145, 190, 235); // Bust contour
-                        else
-                            c = new Color(240, 200, 90, 220); // Main shirt/jacket body
+                        int nx = x + dx;
+                        int ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= w || ny >= h || !mask[ny * w + nx])
+                        {
+                            isBorder = true;
+                            break;
+                        }
                     }
                 }
-
-                // 2. Tapered Leg & Shoe Island (centered at U = 0.61, V = 0.57..1.00)
-                if (v >= 0.57f)
-                {
-                    float tLeg = (v - 0.57f) / 0.43f;
-                    float legHalfW = tLeg > 0.82f ? 0.085f : MathHelper.Lerp(0.110f, 0.062f, tLeg);
-                    if (MathF.Abs(u - 0.61f) <= legHalfW)
-                        c = tLeg > 0.82f ? new Color(90, 90, 100, 240) : new Color(75, 130, 210, 230);
-                }
-
-                // 3. Tapered Sleeve & Forearm Island (centered at U = 0.87, V = 0.14..0.54)
-                if (v >= 0.14f && v <= 0.54f)
-                {
-                    float tArm = (v - 0.14f) / 0.40f;
-                    float armHalfW = MathHelper.Lerp(0.130f, 0.068f, tArm);
-                    if (MathF.Abs(u - 0.87f) <= armHalfW)
-                        c = v <= 0.34f ? new Color(80, 180, 255, 230) : new Color(210, 170, 140, 130);
-                }
-
-                if (x % 32 == 0 || y % 32 == 0)
-                    c = new Color(255, 255, 255, 120);
-
-                pixels[y * w + x] = c;
+                pixels[y * w + x] = isBorder ? outline : fill;
             }
         }
 
+        // Stamp crisp pixel-art labels above each distinct island
+        DrawPixelLabel(pixels, w, h, 34, 8, "TORSO FRONT", outline);
+        DrawPixelLabel(pixels, w, h, 168, 8, "TORSO BACK", outline);
+        DrawPixelLabel(pixels, w, h, 286, 12, "L ARM", outline);
+        DrawPixelLabel(pixels, w, h, 342, 12, "R ARM", outline);
+        DrawPixelLabel(pixels, w, h, 404, 12, "L LEG", outline);
+        DrawPixelLabel(pixels, w, h, 460, 12, "R LEG", outline);
+
+        using Texture2D guide = new(device, w, h);
         guide.SetData(pixels);
         using FileStream fs = File.Create(path);
         guide.SaveAsPng(fs, w, h);
     }
+    private static void DrawPixelLabel(Color[] pixels, int w, int h, int startX, int startY, string text, Color color)
+    {
+        static string[] Glyph(char ch) => ch switch
+        {
+            'A' => new[] { "010", "101", "111", "101", "101" },
+            'B' => new[] { "110", "101", "110", "101", "110" },
+            'C' => new[] { "011", "100", "100", "100", "011" },
+            'E' => new[] { "111", "100", "110", "100", "111" },
+            'F' => new[] { "111", "100", "110", "100", "100" },
+            'G' => new[] { "011", "100", "101", "101", "011" },
+            'K' => new[] { "101", "101", "110", "101", "101" },
+            'L' => new[] { "100", "100", "100", "100", "111" },
+            'M' => new[] { "101", "111", "111", "101", "101" },
+            'N' => new[] { "101", "111", "111", "111", "101" },
+            'O' => new[] { "111", "101", "101", "101", "111" },
+            'R' => new[] { "110", "101", "110", "101", "101" },
+            'S' => new[] { "011", "100", "010", "001", "110" },
+            'T' => new[] { "111", "010", "010", "010", "010" },
+            _ => new[] { "000", "000", "000", "000", "000" }
+        };
+
+        int cursorX = startX;
+        foreach (char ch in text)
+        {
+            string[] g = Glyph(ch);
+            for (int r = 0; r < 5; r++)
+            {
+                for (int c = 0; c < 3; c++)
+                {
+                    if (g[r][c] == '1')
+                    {
+                        int px = cursorX + c;
+                        int py = startY + r;
+                        if (px >= 0 && py >= 0 && px < w && py < h)
+                            pixels[py * w + px] = color;
+                    }
+                }
+            }
+            cursorX += 4;
+        }
+    }
+
     private static Texture2D BuildOutfitTexture(GraphicsDevice device, OutfitStyle style)
     {
-        const int w = 128;
+        const int w = 256;
         const int h = 128;
         Texture2D tex = new(device, w, h);
         Color[] pixels = new Color[w * h];
@@ -271,66 +311,47 @@ public static class ClothingTextureGenerator
             {
                 float u = (float)x / (w - 1);
                 Color c = Color.Transparent;
-                bool isArmIsland = u >= 0.73f;
 
-                if (isArmIsland)
+                if (u <= 0.54f)
                 {
-                    if (v >= 0.14f && v <= 0.34f && style != OutfitStyle.CasualTee)
+                    // Torso Front (0.02..0.26) & Torso Back (0.28..0.52)
+                    if (v < 0.14f) c = Color.Transparent; // Neck stays skin
+                    else if (v < 0.80f)
                     {
                         c = style switch
                         {
                             OutfitStyle.FedSuit => new Color(36, 40, 50),
-                            OutfitStyle.FlannelPlaid => ((x / 6 + y / 6) % 2 == 0) ? new Color(245, 245, 245) : new Color(155, 155, 165),
-                            OutfitStyle.StreetHoodie => new Color(220, 224, 230),
-                            _ => new Color(232, 235, 240)
-                        };
-                    }
-                    else if (v >= 0.14f && v <= 0.25f && style == OutfitStyle.CasualTee)
-                    {
-                        c = new Color(238, 238, 242);
-                    }
-                }
-                else
-                {
-                    if (v < 0.085f) c = Color.Transparent;
-                    else if (v < 0.53f)
-                    {
-                        c = style switch
-                        {
-                            OutfitStyle.FedSuit => new Color(36, 40, 50),
-                            OutfitStyle.FlannelPlaid => ((x / 6 + y / 6) % 2 == 0) ? new Color(245, 245, 245) : ((x / 6) % 2 == 0 ? new Color(175, 175, 182) : new Color(125, 125, 134)),
-                            OutfitStyle.StreetHoodie => (v > 0.26f && v < 0.33f) ? new Color(248, 248, 250) : new Color(218, 222, 228),
-                            OutfitStyle.CasualTee => new Color(238, 238, 242),
-                            _ => new Color(232, 235, 240)
+                            OutfitStyle.FlannelPlaid => ((x / 5 + y / 5) % 2 == 0) ? new Color(245, 245, 245) : new Color(155, 155, 165),
+                            OutfitStyle.StreetHoodie => (v > 0.40f && v < 0.50f) ? new Color(248, 248, 250) : new Color(218, 222, 228),
+                            _ => new Color(234, 236, 240)
                         };
 
-                        float frontDist = MathF.Abs(u - 0.25f);
-                        if (style == OutfitStyle.FedSuit && frontDist < 0.045f && v > 0.09f && v < 0.42f)
-                            c = frontDist < 0.014f ? Color.Crimson : Color.WhiteSmoke;
-                        else if ((style == OutfitStyle.FlannelPlaid || style == OutfitStyle.PlayerWorkwear) && frontDist < 0.011f)
-                            c = (y % 10 < 3) ? new Color(55, 55, 62) : new Color(190, 190, 196);
-                    }
-                    else if (v < 0.57f)
-                    {
-                        float frontDist = MathF.Abs(u - 0.25f);
-                        c = (frontDist < 0.025f && style != OutfitStyle.StreetHoodie) ? new Color(225, 195, 95) : new Color(46, 36, 32);
-                    }
-                    else if (v < 0.92f)
-                    {
-                        if (style == OutfitStyle.FedSuit) c = darkSlacks;
-                        else if (style == OutfitStyle.StreetHoodie) c = new Color(58, 62, 74);
-                        else
-                        {
-                            int weave = ((x + y) % 3 == 0) ? 12 : 0;
-                            c = new Color(denim.R + weave, denim.G + weave, denim.B + weave);
-                            if (MathF.Abs(u - 0.12f) < 0.008f || MathF.Abs(u - 0.38f) < 0.008f)
-                                c = new Color(205, 165, 80);
-                        }
+                        float frontCenterDist = MathF.Abs(u - 0.14f);
+                        if (style == OutfitStyle.FedSuit && frontCenterDist < 0.028f && v < 0.65f)
+                            c = frontCenterDist < 0.008f ? Color.Crimson : Color.WhiteSmoke;
+                        else if ((style == OutfitStyle.FlannelPlaid || style == OutfitStyle.PlayerWorkwear) && frontCenterDist < 0.006f)
+                            c = (y % 8 < 2) ? new Color(55, 55, 62) : new Color(190, 190, 196);
                     }
                     else
                     {
-                        c = (style == OutfitStyle.StreetHoodie && v < 0.96f) ? sneakerWhite : shoeDark;
+                        c = style == OutfitStyle.FedSuit ? darkSlacks : denim;
                     }
+                }
+                else if (u <= 0.77f)
+                {
+                    // Left & Right Arms (Upper sleeves V 0.10..0.38; lower forearms/hands stay transparent skin)
+                    if (v >= 0.10f && v <= 0.38f && style != OutfitStyle.CasualTee)
+                        c = style == OutfitStyle.FedSuit ? new Color(36, 40, 50) : new Color(230, 232, 238);
+                    else if (v >= 0.10f && v <= 0.24f && style == OutfitStyle.CasualTee)
+                        c = new Color(238, 238, 242);
+                }
+                else
+                {
+                    // Left & Right Legs (Pants V 0.10..0.85, Shoes V 0.85..0.95)
+                    if (v >= 0.10f && v < 0.85f)
+                        c = style == OutfitStyle.FedSuit ? darkSlacks : (style == OutfitStyle.StreetHoodie ? new Color(58, 62, 74) : denim);
+                    else if (v >= 0.85f && v <= 0.96f)
+                        c = (style == OutfitStyle.StreetHoodie && v < 0.91f) ? sneakerWhite : shoeDark;
                 }
 
                 pixels[y * w + x] = c;
